@@ -1,119 +1,167 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useLanguage } from '../context/LanguageContext';
+import LanguageSwitcher from '../components/LanguageSwitcher';
 
 export default function RegisterPage() {
+  const { t } = useLanguage();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState('user');
+  const [phone, setPhone] = useState('');
+  const [subject, setSubject] = useState('');
+  const [headline, setHeadline] = useState('');
+  const [bio, setBio] = useState('');
+  const [nationalId, setNationalId] = useState('');
+  const [degree, setDegree] = useState('');
+  const [photo, setPhoto] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const { register } = useAuth();
   const navigate = useNavigate();
 
+  const handlePhoto = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1.5 * 1024 * 1024) {
+      setError(t('register.photoTooLarge'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => setPhoto(String(reader.result || ''));
+    reader.readAsDataURL(file);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     if (password !== confirmPassword) {
-      setError('Passwords do not match');
+      setError(t('register.passwordsNoMatch'));
       return;
     }
     if (password.length < 6) {
-      setError('Password must be at least 6 characters');
+      setError(t('register.passwordTooShort'));
       return;
     }
     setLoading(true);
     try {
-      await register(name, email, password, role);
+      await register({
+        name,
+        email,
+        password,
+        role,
+        phone,
+        ...(role === 'tutor' ? {
+          subject,
+          headline,
+          bio,
+          national_id: nationalId,
+          degree,
+          avatar_url: photo,
+        } : {}),
+      });
       navigate('/dashboard');
     } catch (err) {
-      setError(err.response?.data?.error || 'Registration failed');
+      setError(err.response?.data?.error || t('register.failed'));
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950">
-      <div className="flex-1 flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <Link to="/" className="inline-flex items-center gap-2 mb-6">
-              <img src="/logo.png" alt="UPCOMRWANDA" className="h-12 w-12 rounded-xl object-cover" />
-            </Link>
-            <h1 className="text-3xl font-extrabold text-gray-900 dark:text-white">Create your account</h1>
-            <p className="text-gray-500 dark:text-gray-400 mt-2">Start your learning journey today</p>
-          </div>
+    <div className="app-site">
+      <div className="auth-page">
+        <aside className="auth-aside">
+          <Link className="brand" to="/" aria-label="MENYA home">
+            <span className="brand-mark" aria-hidden="true"><img src="/logo.png" alt="" /></span>
+            <span>MENYA</span>
+          </Link>
+          <h2>{t('register.asideTitle')}</h2>
+          <p>{t('register.asideText')}</p>
+        </aside>
 
-          <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl shadow-gray-200/50 dark:shadow-gray-900/50 border border-gray-100 dark:border-gray-700 p-6 sm:p-8">
-            {error && (
-              <div className="mb-4 p-3 bg-red-50 dark:bg-red-900/20 border border-red-100 dark:border-red-800 text-red-600 dark:text-red-400 text-sm rounded-xl flex items-center gap-2">
-                <svg className="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                {error}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-5">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Full Name</label>
-                <input
-                  type="text" required value={name} onChange={e => setName(e.target.value)}
-                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-rw-blue focus:border-transparent transition-all"
-                  placeholder="John Doe"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">I am a</label>
-                <select value={role} onChange={e => setRole(e.target.value)}
-                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue focus:border-transparent transition-all">
-                  <option value="user">User</option>
-                  <option value="tutor">Tutor</option>
+        <div className="auth-main">
+          <div className="auth-topbar"><LanguageSwitcher /></div>
+          <div className="auth-card">
+            <h1>{t('register.title')}</h1>
+            <p>{t('register.subtitle')}</p>
+            {error && <div className="auth-error" role="alert">{error}</div>}
+            <form className="auth-form" onSubmit={handleSubmit}>
+              <label className="auth-label">
+                {t('register.fullName')}
+                <input className="field" type="text" required value={name} onChange={e => setName(e.target.value)} placeholder={t('register.namePlaceholder')} autoComplete="name" />
+              </label>
+              <label className="auth-label">
+                {t('register.role')}
+                <select className="field" value={role} onChange={e => setRole(e.target.value)}>
+                  <option value="user">{t('register.learner')}</option>
+                  <option value="tutor">{t('register.tutor')}</option>
+                  <option value="parent">{t('register.parent')}</option>
                 </select>
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Email Address</label>
-                <input
-                  type="email" required value={email} onChange={e => setEmail(e.target.value)}
-                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-rw-blue focus:border-transparent transition-all"
-                  placeholder="you@example.com"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Password</label>
-                <input
-                  type="password" required value={password} onChange={e => setPassword(e.target.value)}
-                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-rw-blue focus:border-transparent transition-all"
-                  placeholder="Min 6 characters"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 dark:text-gray-300 mb-1.5">Confirm Password</label>
-                <input
-                  type="password" required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)}
-                  className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-rw-blue focus:border-transparent transition-all"
-                  placeholder="Re-enter your password"
-                />
-              </div>
-              <button
-                type="submit" disabled={loading}
-                className="w-full py-3 px-4 bg-gradient-to-r from-rw-blue to-rw-blue-dark hover:from-rw-blue-dark hover:to-rw-blue text-white font-semibold rounded-xl shadow-lg shadow-rw-blue/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              >
-                {loading ? (
-                  <span className="inline-flex items-center gap-2">
-                    <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none"/><path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-                    Creating account...
-                  </span>
-                ) : 'Create Account'}
-              </button>
-            </form>
+              </label>
+              <label className="auth-label">
+                {t('register.email')}
+                <input className="field" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder={t('login.emailPlaceholder')} autoComplete="email" />
+              </label>
+              <label className="auth-label">
+                {t('register.phone')}
+                <input className="field" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder={t('register.phonePlaceholder')} autoComplete="tel" />
+              </label>
+              <label className="auth-label">
+                {t('register.password')}
+                <input className="field" type="password" required value={password} onChange={e => setPassword(e.target.value)} placeholder={t('register.passwordPlaceholder')} autoComplete="new-password" />
+              </label>
+              <label className="auth-label">
+                {t('register.confirm')}
+                <input className="field" type="password" required value={confirmPassword} onChange={e => setConfirmPassword(e.target.value)} placeholder={t('register.confirmPlaceholder')} autoComplete="new-password" />
+              </label>
 
-            <div className="mt-6 text-center">
-              <p className="text-sm text-gray-500 dark:text-gray-400">
-                Already have an account?{' '}
-                <Link to="/login" className="font-semibold text-rw-blue hover:text-rw-blue-dark">Sign in</Link>
-              </p>
+              {role === 'tutor' && (
+                <fieldset className="auth-fieldset">
+                  <legend>{t('register.tutorInfo')}</legend>
+                  <label className="auth-label">
+                    {t('register.subject')}
+                    <input className="field" type="text" required value={subject} onChange={e => setSubject(e.target.value)} placeholder={t('register.subjectPlaceholder')} />
+                  </label>
+                  <label className="auth-label">
+                    {t('register.headline')}
+                    <input className="field" type="text" value={headline} onChange={e => setHeadline(e.target.value)} placeholder={t('register.headlinePlaceholder')} />
+                  </label>
+                  <label className="auth-label">
+                    {t('register.nationalId')}
+                    <input className="field" type="text" required value={nationalId} onChange={e => setNationalId(e.target.value)} placeholder={t('register.nationalIdPlaceholder')} />
+                  </label>
+                  <label className="auth-label">
+                    {t('register.degree')}
+                    <input className="field" type="text" required value={degree} onChange={e => setDegree(e.target.value)} placeholder={t('register.degreePlaceholder')} />
+                    <span className="field-help">{t('register.degreeHint')}</span>
+                  </label>
+                  <label className="auth-label">
+                    {t('register.photo')}
+                    <span className="auth-photo-row">
+                      {photo && <img className="auth-photo" src={photo} alt="" />}
+                      <span className="auth-photo-actions">
+                        <span className="btn btn-light btn-sm">{t('register.photoChoose')}</span>
+                        <input className="auth-file" type="file" accept="image/png,image/jpeg" onChange={handlePhoto} />
+                        {photo && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setPhoto('')}>{t('register.photoRemove')}</button>}
+                      </span>
+                    </span>
+                    <span className="field-help">{t('register.photoHint')}</span>
+                  </label>
+                  <label className="auth-label">
+                    {t('register.about')}
+                    <textarea className="field" rows={3} value={bio} onChange={e => setBio(e.target.value)} placeholder={t('register.aboutPlaceholder')} />
+                  </label>
+                </fieldset>
+              )}
+
+              <button className="btn btn-dark" type="submit" disabled={loading}>{loading ? t('register.creating') : t('register.create')}</button>
+            </form>
+            <div className="auth-footer">
+              {t('register.alreadyHave')} <Link to="/login">{t('register.signIn')}</Link>
             </div>
           </div>
         </div>

@@ -2,8 +2,7 @@ import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import Navbar from '../components/Navbar';
-import Footer from '../components/Footer';
+import AppShell from '../components/layout/AppShell';
 
 export default function AdminPage() {
   const { user } = useAuth();
@@ -15,13 +14,13 @@ export default function AdminPage() {
   const [tutors, setTutors] = useState([]);
   const [learners, setLearners] = useState([]);
   const [sessions, setSessions] = useState([]);
-  const [notifForm, setNotifForm] = useState({ title: '', message: '', target_user_id: '' });
+  const [notifForm, setNotifForm] = useState({ title: '', message: '', target_user_id: '', type: 'admin' });
   const [replyText, setReplyText] = useState({});
   const [reportReplyText, setReportReplyText] = useState({});
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState('');
 
-  const [tutorForm, setTutorForm] = useState({ name: '', email: '', phone: '', subject: '', experience: '', bio: '' });
+  const [tutorForm, setTutorForm] = useState({ name: '', email: '', phone: '', subject: '', experience: '', bio: '', national_id: '', degree: '', avatar_url: '' });
   const [learnerForm, setLearnerForm] = useState({ name: '', email: '', phone: '', grade: '', subject_interest: '' });
   const [editingTutor, setEditingTutor] = useState(null);
   const [editingLearner, setEditingLearner] = useState(null);
@@ -60,7 +59,9 @@ export default function AdminPage() {
     if (results[6].status === 'fulfilled') setUsers(results[6].value.data);
   };
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    if (user?.role === 'admin') fetchData();
+  }, [user?.role]);
 
   // Reports
   const updateStatus = async (id, status) => {
@@ -82,10 +83,10 @@ export default function AdminPage() {
     setLoading(true);
     setMsg('');
     try {
-      const payload = { title: notifForm.title, message: notifForm.message };
+      const payload = { title: notifForm.title, message: notifForm.message, type: notifForm.type };
       if (notifForm.target_user_id) payload.target_user_id = parseInt(notifForm.target_user_id);
       await axios.post('/api/notifications', payload);
-      setNotifForm({ title: '', message: '', target_user_id: '' });
+      setNotifForm({ title: '', message: '', target_user_id: '', type: 'admin' });
       setMsg('Notification sent!');
       fetchData();
     } catch (err) {
@@ -171,7 +172,7 @@ export default function AdminPage() {
 
   const editTutor = (t) => {
     setEditingTutor(t);
-    setTutorForm({ name: t.name, email: t.email, phone: t.phone || '', subject: t.subject, experience: t.experience || '', bio: t.bio || '' });
+    setTutorForm({ name: t.name, email: t.email, phone: t.phone || '', subject: t.subject, experience: t.experience || '', bio: t.bio || '', national_id: t.national_id || '', degree: t.degree || '', avatar_url: t.avatar_url || '' });
     setShowTutorForm(true);
     setTab('tutors');
   };
@@ -199,7 +200,7 @@ export default function AdminPage() {
   };
 
   const resetTutorForm = () => {
-    setTutorForm({ name: '', email: '', phone: '', subject: '', experience: '', bio: '' });
+    setTutorForm({ name: '', email: '', phone: '', subject: '', experience: '', bio: '', national_id: '', degree: '', avatar_url: '' });
     setEditingTutor(null);
     setShowTutorForm(false);
   };
@@ -384,43 +385,25 @@ export default function AdminPage() {
 
   if (!user || user.role !== 'admin') return null;
 
-  const tabs = ['stats', 'reports', 'notifications', 'sessions', 'tutors', 'learners', 'users'];
+  const navItems = [
+    { key: 'stats', label: 'Dashboard', icon: 'home' },
+    { key: 'reports', label: 'Reports', icon: 'support', badge: stats.pendingReports || undefined },
+    { key: 'notifications', label: 'Notifications', icon: 'bell' },
+    { key: 'sessions', label: 'Sessions', icon: 'calendar' },
+    { key: 'tutors', label: 'Tutors', icon: 'users' },
+    { key: 'learners', label: 'Learners', icon: 'book' },
+    { key: 'users', label: 'Users', icon: 'user' },
+  ];
+  const pageTitle = navItems.find(item => item.key === tab)?.label || 'Admin';
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 dark:bg-gray-950">
-      <Navbar />
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
-        <div className="mb-6 sm:mb-8">
-          <div className="flex items-center gap-3 mb-1">
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 dark:text-white">Admin Panel</h1>
-            <span className="px-3 py-1 bg-rw-yellow/20 text-rw-yellow-dark text-xs font-bold rounded-full">ADMIN</span>
-          </div>
-          <p className="text-gray-500 dark:text-gray-400">Manage tutors, learners, reports, and notifications.</p>
-        </div>
-
+    <AppShell title={pageTitle} subtitle="Manage tutors, learners, reports, and notifications." navItems={navItems} activeKey={tab} onNavigate={setTab}>
         {msg && (
-          <div className="mb-4 p-3 bg-rw-green/5 border border-rw-green/10 text-rw-green-dark text-sm rounded-xl flex items-center justify-between">
+          <div className="alert alert-success" role="status">
             <span>{msg}</span>
-            <button onClick={() => setMsg('')} className="text-rw-green hover:text-rw-green-dark">&times;</button>
+            <button onClick={() => setMsg('')} className="btn btn-ghost btn-sm" aria-label="Dismiss">&times;</button>
           </div>
         )}
-
-        {/* Tabs */}
-        <div className="flex gap-1 bg-white dark:bg-gray-800 rounded-xl p-1 border border-gray-100 dark:border-gray-700 mb-6 sm:mb-8 overflow-x-auto">
-          {tabs.map(t => (
-            <button key={t} onClick={() => setTab(t)}
-              className={`px-4 sm:px-5 py-2.5 rounded-lg text-sm font-semibold capitalize transition-all whitespace-nowrap ${
-                tab === t ? 'bg-rw-blue text-white shadow-md' : 'text-gray-500 dark:text-gray-400 hover:text-gray-700 dark:hover:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700'
-              }`}>
-              {t === 'stats' ? 'Dashboard' : t}
-              {t === 'reports' && stats.pendingReports > 0 && (
-                <span className="ml-1.5 inline-flex items-center justify-center w-5 h-5 text-xs font-bold bg-red-500 text-white rounded-full">
-                  {stats.pendingReports}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
 
         {/* ── Dashboard Stats ──────────────────── */}
         {tab === 'stats' && (
@@ -530,19 +513,24 @@ export default function AdminPage() {
                   placeholder="Notification title" className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-rw-blue" />
                 <textarea required rows={3} value={notifForm.message} onChange={e => setNotifForm({ ...notifForm, message: e.target.value })}
                   placeholder="Write your message..." className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-rw-blue resize-none" />
-                <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <select value={notifForm.type} onChange={e => setNotifForm({ ...notifForm, type: e.target.value })}
+                    className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                    <option value="admin">Admin message</option>
+                    <option value="security">Security issue update</option>
+                  </select>
                   <select value={notifForm.target_user_id} onChange={e => setNotifForm({ ...notifForm, target_user_id: e.target.value })}
-                    className="flex-1 px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                    className="w-full px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
                     <option value="">— Broadcast to all users —</option>
-                    {users.filter(u => u.role !== 'admin').map(u => (
-                      <option key={u.id} value={u.id}>{u.name} ({u.email})</option>
+                    {users.filter(u => String(u.id) !== String(user?.id)).map(u => (
+                      <option key={u.id} value={u.id}>{u.name} ({u.email}) · {u.role}</option>
                     ))}
                   </select>
-                  <button type="submit" disabled={loading}
-                    className="px-6 py-3 bg-gradient-to-r from-rw-blue to-rw-blue-dark text-white text-sm font-semibold rounded-xl hover:from-rw-blue-dark hover:to-rw-blue transition-all disabled:opacity-50 flex-shrink-0">
-                    {loading ? 'Sending...' : 'Send Notification'}
-                  </button>
                 </div>
+                <button type="submit" disabled={loading}
+                  className="w-full px-6 py-3 bg-gradient-to-r from-rw-blue to-rw-blue-dark text-white text-sm font-semibold rounded-xl hover:from-rw-blue-dark hover:to-rw-blue transition-all disabled:opacity-50">
+                  {loading ? 'Sending...' : 'Send Notification'}
+                </button>
               </form>
             </div>
 
@@ -557,6 +545,9 @@ export default function AdminPage() {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h4 className="font-bold text-gray-900 dark:text-white">{n.title}</h4>
+                      <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${n.type === 'security' ? 'bg-red-50 text-red-600 border-red-200 dark:bg-red-900/20 dark:text-red-300 dark:border-red-800' : 'bg-rw-blue/10 text-rw-blue border-rw-blue/20'}`}>
+                        {n.type === 'security' ? 'Security' : 'Admin'}
+                      </span>
                       {n.notif_type === 'broadcast' && (
                         <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-rw-blue/10 text-rw-blue border border-rw-blue/20">Broadcast</span>
                       )}
@@ -751,6 +742,12 @@ export default function AdminPage() {
                     className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rw-blue" />
                   <input type="text" placeholder="Short bio" value={tutorForm.bio} onChange={e => setTutorForm({ ...tutorForm, bio: e.target.value })}
                     className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                  <input type="text" placeholder="National ID" value={tutorForm.national_id} onChange={e => setTutorForm({ ...tutorForm, national_id: e.target.value })}
+                    className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                  <input type="text" placeholder="Degree of studies (admin only)" value={tutorForm.degree} onChange={e => setTutorForm({ ...tutorForm, degree: e.target.value })}
+                    className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                  <input type="url" placeholder="Photo URL" value={tutorForm.avatar_url} onChange={e => setTutorForm({ ...tutorForm, avatar_url: e.target.value })}
+                    className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rw-blue" />
                   <div className="sm:col-span-2 flex gap-3">
                     <button type="submit" disabled={loading}
                       className="px-6 py-3 bg-gradient-to-r from-rw-blue to-rw-blue-dark text-white text-sm font-semibold rounded-xl hover:from-rw-blue-dark hover:to-rw-blue transition-all disabled:opacity-50">
@@ -775,6 +772,7 @@ export default function AdminPage() {
                         <th className="text-left px-5 py-3 font-semibold text-gray-600 dark:text-gray-400">Name</th>
                         <th className="text-left px-5 py-3 font-semibold text-gray-600 dark:text-gray-400">Contact</th>
                         <th className="text-left px-5 py-3 font-semibold text-gray-600 dark:text-gray-400">Subject</th>
+                        <th className="text-left px-5 py-3 font-semibold text-gray-600 dark:text-gray-400">Degree</th>
                         <th className="text-left px-5 py-3 font-semibold text-gray-600 dark:text-gray-400">Exp</th>
                         <th className="text-left px-5 py-3 font-semibold text-gray-600 dark:text-gray-400">Status</th>
                         <th className="text-right px-5 py-3 font-semibold text-gray-600 dark:text-gray-400">Actions</th>
@@ -794,6 +792,7 @@ export default function AdminPage() {
                             <div className="text-gray-400 dark:text-gray-500 text-xs">{t.phone}</div>
                           </td>
                           <td className="px-5 py-4"><span className="text-rw-blue font-medium">{t.subject}</span></td>
+                          <td className="px-5 py-4 text-gray-500 dark:text-gray-400">{t.degree || '—'}</td>
                           <td className="px-5 py-4 text-gray-500 dark:text-gray-400">{t.experience}y</td>
                           <td className="px-5 py-4"><span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full capitalize border ${statusColor(t.status)}`}>{t.status}</span></td>
                           <td className="px-5 py-4">
@@ -909,7 +908,7 @@ export default function AdminPage() {
         )}
 
         {/* ── Users ────────────────────────────── */}
-        {tab === 'users' && (
+{tab === 'users' && (
           <div>
             <div className="flex items-center justify-between mb-6">
               <h3 className="text-lg font-bold text-gray-900 dark:text-white">Users ({users.length})</h3>
@@ -1003,8 +1002,6 @@ export default function AdminPage() {
             )}
           </div>
         )}
-      </div>
-      <Footer />
-    </div>
+    </AppShell>
   );
 }

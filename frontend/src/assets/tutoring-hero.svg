@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500" role="img" aria-labelledby="tutoringHeroTitle">
+  <title id="tutoringHeroTitle">Graduation cap, open book and one-on-one tutoring symbols</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#dff3ff"/>
+      <stop offset="0.55" stop-color="#eef9ff"/>
+      <stop offset="1" stop-color="#f8fdff"/>
+    </linearGradient>
+    <linearGradient id="cover" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#0284c7"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e8f5fd"/>
+    </linearGradient>
+    <linearGradient id="cap" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0f172a"/>
+      <stop offset="1" stop-color="#334155"/>
+    </linearGradient>
+    <linearGradient id="bulb" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fde68a"/>
+      <stop offset="1" stop-color="#f59e0b"/>
+    </linearGradient>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="10" stdDeviation="10" flood-color="#0c4a6e" flood-opacity="0.16"/>
+    </filter>
+  </defs>
+
+  <rect width="400" height="500" fill="url(#bg)"/>
+  <circle cx="338" cy="82" r="86" fill="#bae6fd" opacity="0.55"/>
+  <circle cx="52" cy="438" r="104" fill="#e0f2fe"/>
+  <circle cx="352" cy="420" r="46" fill="#bae6fd" opacity="0.45"/>
+
+  <g fill="#38bdf8">
+    <path d="M322 196l3 8 8 3-8 3-3 8-3-8-8-3 8-3Z"/>
+    <path d="M78 198l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" opacity="0.8"/>
+    <path d="M338 340l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" opacity="0.7"/>
+    <circle cx="94" cy="158" r="3.5"/>
+    <circle cx="352" cy="236" r="3"/>
+  </g>
+
+  <g filter="url(#soft)">
+    <path d="M200 62 298 106 200 150 102 106Z" fill="url(#cap)"/>
+    <path d="M152 128v30c0 17 21 30 48 30s48-13 48-30v-30" fill="#1e293b"/>
+    <path d="M152 128c0 12 21 22 48 22s48-10 48-22" fill="#0f172a" opacity="0.85"/>
+    <circle cx="200" cy="106" r="7" fill="#f59e0b"/>
+    <path d="M298 106c14 8 18 24 12 38" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+    <path d="M304 142v18" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="304" cy="164" r="5" fill="#f59e0b"/>
+  </g>
+
+  <g filter="url(#soft)">
+    <rect x="302" y="166" width="64" height="48" rx="16" fill="#ffffff"/>
+    <text x="334" y="197" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="800" fill="#16a34a">A+</text>
+  </g>
+
+  <g>
+    <circle cx="200" cy="193" r="25" fill="#fef3c7" opacity="0.75"/>
+    <circle cx="200" cy="193" r="16" fill="url(#bulb)"/>
+    <rect x="192" y="205" width="16" height="9" rx="3" fill="#94a3b8"/>
+    <path d="M200 168v-10M177 178l-7-7M223 178l7-7M172 200h-9M228 200h9" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+  </g>
+
+  <g filter="url(#soft)">
+    <path d="M200 224C168 206 134 202 104 210L104 354C134 346 168 350 200 368Z" fill="url(#cover)"/>
+    <path d="M200 224C232 206 266 202 296 210L296 354C266 346 232 350 200 368Z" fill="url(#cover)"/>
+    <path d="M200 236C172 220 142 216 116 223L116 342C142 335 172 339 200 355Z" fill="url(#page)"/>
+    <path d="M200 236C228 220 258 216 284 223L284 342C258 335 228 339 200 355Z" fill="url(#page)"/>
+    <path d="M200 236V355" stroke="#cbd5e1" stroke-width="3"/>
+    <g stroke="#bfe6fa" stroke-width="6" stroke-linecap="round">
+      <path d="M132 258h46"/>
+      <path d="M132 276h38"/>
+      <path d="M132 294h44"/>
+      <path d="M222 258h46"/>
+      <path d="M230 276h38"/>
+      <path d="M222 294h46"/>
+    </g>
+    <text x="158" y="330" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="24" font-weight="800" fill="#0ea5e9">Aa</text>
+    <text x="242" y="330" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="26" font-weight="800" fill="#0284c7">&#960;</text>
+  </g>
+
+  <g filter="url(#soft)">
+    <rect x="18" y="252" width="94" height="68" rx="20" fill="#ffffff"/>
+    <path d="M44 318l-6 18 22-12Z" fill="#ffffff"/>
+    <text x="65" y="294" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="26" font-weight="800" fill="#0284c7">Aa</text>
+  </g>
+
+  <g filter="url(#soft)">
+    <rect x="292" y="252" width="90" height="68" rx="20" fill="#0f172a"/>
+    <text x="337" y="294" text-anchor="middle" font-family="Inter, 'Segoe UI', Arial, sans-serif" font-size="26" font-weight="800" fill="#7dd3fc">1:1</text>
+  </g>
+
+  <g transform="rotate(-20 62 402)">
+    <rect x="54" y="356" width="18" height="92" rx="7" fill="#f59e0b"/>
+    <rect x="54" y="356" width="18" height="14" fill="#ef4444"/>
+    <path d="M54 448h18l-9 20z" fill="#fde68a"/>
+    <path d="M59 458h8l-4 10z" fill="#334155"/>
+  </g>
+
+  <g filter="url(#soft)">
+    <rect x="108" y="386" width="184" height="22" rx="8" fill="#f59e0b"/>
+    <rect x="130" y="408" width="140" height="22" rx="8" fill="#22c55e"/>
+    <rect x="118" y="430" width="164" height="22" rx="8" fill="#0284c7"/>
+    <g fill="#ffffff" opacity="0.55">
+      <rect x="120" y="391" width="160" height="4" rx="2"/>
+      <rect x="142" y="413" width="116" height="4" rx="2"/>
+      <rect x="130" y="435" width="140" height="4" rx="2"/>
+    </g>
+    <path d="M276 386v30l-9-7-9 7v-30" fill="#ef4444"/>
+  </g>
+</svg>
