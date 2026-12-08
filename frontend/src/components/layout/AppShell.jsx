@@ -52,7 +52,7 @@ export default function AppShell({ title, subtitle, navItems = [], activeKey, on
 
           <Link to="/" className="app-brand" aria-label={t('shell.home')}>
             <span className="brand-mark" aria-hidden="true"><img src="/logo.png" alt="" /></span>
-            <span className="app-brand-name">MENYA</span>
+            <span className="app-brand-name">MENYA Plus</span>
           </Link>
 
           <span className="app-topbar-divider" aria-hidden="true" />

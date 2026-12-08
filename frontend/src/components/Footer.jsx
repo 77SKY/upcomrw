@@ -12,7 +12,7 @@ export default function Footer() {
           <div className="footer-brand">
             <Link className="brand" to="/" aria-label="MENYA home">
               <span className="brand-mark" aria-hidden="true"><img src="/logo.png" alt="" /></span>
-              <span>MENYA</span>
+              <span>MENYA Plus</span>
             </Link>
             <p>{t('footer.tagline')}</p>
           </div>

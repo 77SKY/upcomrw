@@ -38,7 +38,7 @@ export default function Navbar() {
         <div className="container nav">
         <Link to="/" className="brand" onClick={closeMenu} aria-label="MENYA home">
           <span className="brand-mark" aria-hidden="true"><img src="/logo.png" alt="" /></span>
-          <span>MENYA</span>
+          <span>MENYA Plus</span>
         </Link>
 
         <nav className={`nav-links ${menuOpen ? 'open' : ''}`} aria-label="Primary">

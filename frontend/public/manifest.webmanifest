@@ -1,6 +1,6 @@
 {
-  "name": "MENYA - Online Tutoring",
-  "short_name": "MENYA",
+  "name": "MENYA Plus - Online Tutoring",
+  "short_name": "MENYA Plus",
   "description": "Connect with expert tutors for one-on-one sessions, group classes, homework and exam practice.",
   "start_url": "/dashboard",
   "scope": "/",
