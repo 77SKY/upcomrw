@@ -11,11 +11,10 @@ async function getConversationForUser(conversationId, user) {
   const conv = rows[0];
   if (!conv) return null;
   if (user.role === 'admin') return conv;
-  if (String(conv.student_user_id) === String(user.id)) return conv;
   if (user.role === 'parent') {
-    const link = await pool.query('SELECT 1 FROM parent_children WHERE parent_id=$1 AND child_user_id=$2', [user.id, conv.student_user_id]);
-    if (link.rows.length > 0) return conv;
+    return String(conv.parent_user_id) === String(user.id) ? conv : null;
   }
+  if (String(conv.student_user_id) === String(user.id) && !conv.parent_user_id) return conv;
   const tutor = await getTutorByUserId(user.id);
   if (tutor && String(tutor.id) === String(conv.tutor_id)) return conv;
   return null;
@@ -146,6 +145,32 @@ async function ensureColumn(table, column, definition) {
   await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${definition}`);
 }
 
+async function migrateParentConversations() {
+  await pool.query(`
+    INSERT INTO conversations (student_user_id, tutor_id, parent_user_id, last_message_at, created_at)
+    SELECT c.student_user_id, c.tutor_id, m.sender_user_id, MAX(m.created_at), MIN(m.created_at)
+    FROM messages m
+    JOIN conversations c ON c.id = m.conversation_id
+    JOIN users u ON u.id = m.sender_user_id
+    WHERE u.role = 'parent' AND c.parent_user_id IS NULL
+    GROUP BY c.student_user_id, c.tutor_id, m.sender_user_id
+    ON CONFLICT (student_user_id, tutor_id, (COALESCE(parent_user_id, 0))) DO NOTHING
+  `);
+  await pool.query(`
+    UPDATE messages m
+    SET conversation_id = pc.id
+    FROM conversations c, conversations pc, users u
+    WHERE m.conversation_id = c.id
+      AND c.parent_user_id IS NULL
+      AND u.id = m.sender_user_id
+      AND u.role = 'parent'
+      AND pc.student_user_id = c.student_user_id
+      AND pc.tutor_id = c.tutor_id
+      AND pc.parent_user_id = m.sender_user_id
+  `);
+  await pool.query(`UPDATE conversations c SET last_message_at = COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id = c.id), c.last_message_at)`);
+}
+
 async function initDB() {
   await pool.query(`CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY, name VARCHAR(255) NOT NULL, email VARCHAR(255) UNIQUE NOT NULL, password VARCHAR(255) NOT NULL,
@@ -160,6 +185,11 @@ async function initDB() {
   } else {
     console.warn('ADMIN_PASSWORD not set - skipping default admin creation');
   }
+  await pool.query(
+    "DELETE FROM users WHERE role='admin' AND LOWER(email) <> $1 AND (LOWER(email) IN ('admin@olivier.com','admin@upcomrw.local') OR LOWER(email) LIKE '%@menya.test')",
+    [String(adminEmail).toLowerCase()]
+  );
+
 
   await pool.query(`CREATE TABLE IF NOT EXISTS reports (id SERIAL PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, title VARCHAR(255) NOT NULL, description TEXT NOT NULL, status VARCHAR(20) DEFAULT 'pending' CHECK (status IN ('pending','in_progress','resolved')), created_at TIMESTAMP DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS notifications (id SERIAL PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, target_user_id INT REFERENCES users(id) ON DELETE CASCADE, title VARCHAR(255) NOT NULL, message TEXT NOT NULL, is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT NOW())`);
@@ -169,7 +199,8 @@ async function initDB() {
   await pool.query(`CREATE TABLE IF NOT EXISTS report_replies (id SERIAL PRIMARY KEY, report_id INT NOT NULL REFERENCES reports(id) ON DELETE CASCADE, admin_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, reply TEXT NOT NULL, created_at TIMESTAMP DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS notification_replies (id SERIAL PRIMARY KEY, notification_id INT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE, admin_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, reply TEXT NOT NULL, created_at TIMESTAMP DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS password_resets (id SERIAL PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash VARCHAR(128) NOT NULL UNIQUE, expires_at TIMESTAMP NOT NULL, used BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT NOW())`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS email_verifications (id SERIAL PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash VARCHAR(128) NOT NULL UNIQUE, expires_at TIMESTAMP NOT NULL, created_at TIMESTAMP DEFAULT NOW())`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS email_verifications (id SERIAL PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, token_hash VARCHAR(128) NOT NULL UNIQUE, expires_at TIMESTAMP NOT NULL, used BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT NOW())`);
+  await ensureColumn('email_verifications', 'used', 'BOOLEAN DEFAULT FALSE');
 
   await pool.query(`CREATE TABLE IF NOT EXISTS tutors (id SERIAL PRIMARY KEY, name VARCHAR(255) NOT NULL, email VARCHAR(255) UNIQUE NOT NULL, phone VARCHAR(50), subject VARCHAR(255) NOT NULL, experience INT DEFAULT 0, bio TEXT, status VARCHAR(20) DEFAULT 'active' CHECK (status IN ('active','inactive')), created_at TIMESTAMP DEFAULT NOW())`);
   await pool.query("ALTER TABLE tutors DROP CONSTRAINT IF EXISTS tutors_status_check");
@@ -190,7 +221,11 @@ async function initDB() {
   await pool.query(`CREATE TABLE IF NOT EXISTS payments (id SERIAL PRIMARY KEY, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, subscription_id INT REFERENCES subscriptions(id) ON DELETE SET NULL, session_id INT REFERENCES sessions(id) ON DELETE SET NULL, amount NUMERIC(10,2) NOT NULL, currency VARCHAR(10) DEFAULT 'USD', status VARCHAR(20) DEFAULT 'paid' CHECK (status IN ('pending','paid','failed','refunded')), provider VARCHAR(50) DEFAULT 'manual', reference VARCHAR(255), created_at TIMESTAMP DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS tutor_reviews (id SERIAL PRIMARY KEY, tutor_id INT NOT NULL REFERENCES tutors(id) ON DELETE CASCADE, student_user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, session_id INT REFERENCES sessions(id) ON DELETE SET NULL, rating INT NOT NULL CHECK (rating BETWEEN 1 AND 5), comment TEXT, created_at TIMESTAMP DEFAULT NOW(), UNIQUE (student_user_id, session_id))`);
   await pool.query(`CREATE TABLE IF NOT EXISTS favorite_tutors (user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, tutor_id INT NOT NULL REFERENCES tutors(id) ON DELETE CASCADE, created_at TIMESTAMP DEFAULT NOW(), PRIMARY KEY (user_id,tutor_id))`);
-  await pool.query(`CREATE TABLE IF NOT EXISTS conversations (id SERIAL PRIMARY KEY, student_user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, tutor_id INT NOT NULL REFERENCES tutors(id) ON DELETE CASCADE, last_message_at TIMESTAMP DEFAULT NOW(), created_at TIMESTAMP DEFAULT NOW(), UNIQUE (student_user_id,tutor_id))`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS conversations (id SERIAL PRIMARY KEY, student_user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, tutor_id INT NOT NULL REFERENCES tutors(id) ON DELETE CASCADE, parent_user_id INT REFERENCES users(id) ON DELETE CASCADE, last_message_at TIMESTAMP DEFAULT NOW(), created_at TIMESTAMP DEFAULT NOW())`);
+  await ensureColumn('conversations', 'parent_user_id', 'INT REFERENCES users(id) ON DELETE CASCADE');
+  await pool.query('ALTER TABLE conversations DROP CONSTRAINT IF EXISTS conversations_student_user_id_tutor_id_key');
+  await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS idx_conversations_participants ON conversations (student_user_id, tutor_id, COALESCE(parent_user_id, 0))');
+
   await pool.query(`CREATE TABLE IF NOT EXISTS messages (id SERIAL PRIMARY KEY, conversation_id INT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, sender_user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, body TEXT NOT NULL, is_read BOOLEAN DEFAULT FALSE, created_at TIMESTAMP DEFAULT NOW())`);
   await pool.query(`CREATE TABLE IF NOT EXISTS conversation_reads (conversation_id INT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE, last_read_at TIMESTAMP DEFAULT NOW(), PRIMARY KEY (conversation_id,user_id))`);
   await pool.query(`CREATE TABLE IF NOT EXISTS lesson_notes (id SERIAL PRIMARY KEY, session_id INT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE, tutor_id INT NOT NULL REFERENCES tutors(id) ON DELETE CASCADE, student_user_id INT REFERENCES users(id) ON DELETE SET NULL, summary TEXT, homework TEXT, objectives TEXT, vocabulary TEXT, grammar TEXT, created_at TIMESTAMP DEFAULT NOW(), updated_at TIMESTAMP DEFAULT NOW(), UNIQUE (session_id))`);
@@ -206,6 +241,7 @@ async function initDB() {
   await pool.query('CREATE INDEX IF NOT EXISTS idx_password_resets_user ON password_resets(user_id)');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_email_verifications_user ON email_verifications(user_id)');
   await extended.initExtendedSchema(pool);
+  await migrateParentConversations();
   await pool.query("UPDATE notifications SET type='admin' WHERE (type IS NULL OR type='general') AND user_id IN (SELECT id FROM users WHERE role='admin')");
   console.log('PostgreSQL connected');
 }
@@ -304,18 +340,20 @@ app.post('/api/auth/register', async (req, res) => {
       await pool.query('INSERT INTO learners (name,email,phone,grade,subject_interest,status,user_id,goals,timezone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (email) DO UPDATE SET user_id=EXCLUDED.user_id', [name, email, phone || '', '', '', 'active', result[0].id, goals || '', timezone || 'UTC']);
     }
     let devVerifyUrl;
+    let verificationSent = false;
     try {
       const verifyToken = randomToken();
       await pool.query("INSERT INTO email_verifications (user_id, token_hash, expires_at) VALUES ($1,$2,NOW() + INTERVAL '24 hours')", [result[0].id, hashToken(verifyToken)]);
       const verifyUrl = `${APP_URL}/verify-email?token=${verifyToken}`;
       const sent = await sendMail(email, 'Verify your MENYA email', `Welcome to MENYA!\n\nPlease verify your email by opening this link:\n${verifyUrl}\n\nThis link expires in 24 hours.`);
+      verificationSent = sent;
       res.set('X-Verification-Sent', sent ? 'true' : 'false');
       if (!sent && process.env.NODE_ENV !== 'production') devVerifyUrl = verifyUrl;
     } catch (verifyErr) {
       console.error('Verification setup failed:', verifyErr.message);
     }
     const token = jwt.sign({ id: result[0].id, name, email, role: userRole }, JWT_SECRET, { expiresIn: '7d' });
-    res.json({ token, user: { id: result[0].id, name, email, role: userRole, email_verified: false, phone: phone || '', timezone: timezone || 'UTC' }, ...(devVerifyUrl ? { devVerifyUrl } : {}) });
+    res.json({ token, user: { id: result[0].id, name, email, role: userRole, email_verified: false, phone: phone || '', timezone: timezone || 'UTC' }, verificationSent, ...(devVerifyUrl ? { devVerifyUrl } : {}) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -385,7 +423,7 @@ app.post('/api/auth/verify-email', async (req, res) => {
     const record = rows[0];
     if (!record) return res.status(400).json({ error: 'This verification link is invalid or has expired' });
     await pool.query('UPDATE users SET email_verified=TRUE WHERE id=$1', [record.user_id]);
-    await pool.query('DELETE FROM email_verifications WHERE user_id=$1', [record.user_id]);
+    await pool.query('UPDATE email_verifications SET used=TRUE WHERE id=$1', [record.id]);
     res.json({ success: true });
   } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
@@ -659,14 +697,19 @@ app.get('/api/notifications/unread-count', authenticateToken, async (req, res) =
       pendingReports = parseInt(pr[0].count);
     }
 
+    const messageFilter = req.user.role === 'admin'
+      ? 'TRUE'
+      : req.user.role === 'parent'
+        ? 'c.parent_user_id=$1'
+        : req.user.role === 'tutor'
+          ? 'EXISTS (SELECT 1 FROM tutors t WHERE t.id=c.tutor_id AND t.user_id=$1)'
+          : '(c.student_user_id=$1 AND c.parent_user_id IS NULL)';
     const { rows: um } = await pool.query(`SELECT COUNT(*) AS count FROM messages m
       JOIN conversations c ON m.conversation_id=c.id
       LEFT JOIN conversation_reads cr ON cr.conversation_id=c.id AND cr.user_id=$1
       WHERE m.sender_user_id<>$1
       AND (cr.last_read_at IS NULL OR m.created_at > cr.last_read_at)
-      AND (c.student_user_id=$1
-        OR EXISTS (SELECT 1 FROM tutors t WHERE t.id=c.tutor_id AND t.user_id=$1)
-        OR EXISTS (SELECT 1 FROM parent_children pc WHERE pc.parent_id=$1 AND pc.child_user_id=c.student_user_id))`, [req.user.id]);
+      AND ${messageFilter}`, [req.user.id]);
     const unreadMessages = parseInt(um[0].count);
 
     res.json({ unreadNotifications, pendingReports, unreadMessages });
@@ -1115,7 +1158,7 @@ app.get('/api/chat/contacts', authenticateToken, async (req, res) => {
 });
 app.post('/api/conversations', authenticateToken, async (req, res) => {
   try {
-    let studentUserId, tutorId;
+    let studentUserId, tutorId, parentUserId = null;
     if (req.body.tutor_id) {
       const tutor = (await pool.query("SELECT id, user_id FROM tutors WHERE id=$1 AND status='active'", [req.body.tutor_id])).rows[0];
       if (!tutor) return res.status(404).json({ error: 'Tutor not found' });
@@ -1131,6 +1174,7 @@ app.post('/api/conversations', authenticateToken, async (req, res) => {
         const link = await pool.query('SELECT 1 FROM parent_children WHERE parent_id=$1 AND child_user_id=$2', [req.user.id, childId]);
         if (link.rows.length === 0) return res.status(403).json({ error: 'Not authorized for this child' });
         studentUserId = childId;
+        parentUserId = req.user.id;
       } else {
         studentUserId = req.user.id;
       }
@@ -1150,7 +1194,12 @@ app.post('/api/conversations', authenticateToken, async (req, res) => {
     } else {
       return res.status(400).json({ error: 'tutor_id or learner_user_id is required' });
     }
-    const { rows } = await pool.query('INSERT INTO conversations (student_user_id,tutor_id) VALUES ($1,$2) ON CONFLICT (student_user_id,tutor_id) DO UPDATE SET student_user_id=EXCLUDED.student_user_id RETURNING *', [studentUserId, tutorId]);
+    const { rows } = await pool.query(
+      `INSERT INTO conversations (student_user_id,tutor_id,parent_user_id) VALUES ($1,$2,$3)
+       ON CONFLICT (student_user_id,tutor_id,(COALESCE(parent_user_id,0))) DO UPDATE SET last_message_at=conversations.last_message_at
+       RETURNING *`,
+      [studentUserId, tutorId, parentUserId]
+    );
     const { rows: enriched } = await pool.query('SELECT c.*, su.name AS student_name, su.email AS student_email, t.name AS tutor_name, t.email AS tutor_email, t.user_id AS tutor_user_id FROM conversations c JOIN users su ON c.student_user_id=su.id JOIN tutors t ON c.tutor_id=t.id WHERE c.id=$1', [rows[0].id]);
     res.json(enriched[0]);
   } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); }
@@ -1167,10 +1216,14 @@ app.get('/api/conversations', authenticateToken, async (req, res) => {
     let q, params;
     if (req.user.role === 'admin') { q = base + ' ORDER BY c.last_message_at DESC'; params = [req.user.id]; }
     else if (req.user.role === 'parent') {
-      q = base + ' WHERE c.student_user_id IN (SELECT child_user_id FROM parent_children WHERE parent_id=$2) OR t.user_id=$2 ORDER BY c.last_message_at DESC';
+      q = base + ' WHERE c.parent_user_id=$2 ORDER BY c.last_message_at DESC';
       params = [req.user.id, req.user.id];
     }
-    else { q = base + ' WHERE c.student_user_id=$2 OR t.user_id=$2 ORDER BY c.last_message_at DESC'; params = [req.user.id, req.user.id]; }
+    else if (req.user.role === 'tutor') {
+      q = base + ' WHERE t.user_id=$2 ORDER BY c.last_message_at DESC';
+      params = [req.user.id, req.user.id];
+    }
+    else { q = base + ' WHERE c.student_user_id=$2 AND c.parent_user_id IS NULL ORDER BY c.last_message_at DESC'; params = [req.user.id, req.user.id]; }
     const { rows } = await pool.query(q, params);
     res.json(rows);
   } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); }
@@ -1195,6 +1248,21 @@ app.post('/api/conversations/:id/messages', authenticateToken, messageLimiter, a
     const { rows } = await pool.query('INSERT INTO messages (conversation_id,sender_user_id,body) VALUES ($1,$2,$3) RETURNING *', [conv.id, req.user.id, body]);
     await pool.query('UPDATE conversations SET last_message_at=NOW() WHERE id=$1', [conv.id]);
     res.json(rows[0]);
+  } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); }
+});
+app.delete('/api/conversations/:id/messages/:messageId', authenticateToken, async (req, res) => {
+  try {
+    const conv = await getConversationForUser(req.params.id, req.user);
+    if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+    const { rows } = await pool.query('SELECT * FROM messages WHERE id=$1 AND conversation_id=$2', [req.params.messageId, conv.id]);
+    const message = rows[0];
+    if (!message) return res.status(404).json({ error: 'Message not found' });
+    if (req.user.role !== 'admin' && String(message.sender_user_id) !== String(req.user.id)) {
+      return res.status(403).json({ error: 'You can only delete your own messages' });
+    }
+    await pool.query('DELETE FROM messages WHERE id=$1', [message.id]);
+    await pool.query('UPDATE conversations SET last_message_at=COALESCE((SELECT MAX(created_at) FROM messages WHERE conversation_id=$1), last_message_at) WHERE id=$1', [conv.id]);
+    res.json({ success: true });
   } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); }
 });
 app.get('/api/sessions/:id/notes', authenticateToken, async (req, res) => { try { const { rows } = await pool.query('SELECT * FROM lesson_notes WHERE session_id=$1', [req.params.id]); res.json(rows[0] || null); } catch (e) { res.status(500).json({ error: 'Server error' }); } });

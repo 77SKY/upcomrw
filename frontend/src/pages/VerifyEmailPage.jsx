@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
@@ -9,11 +9,13 @@ export default function VerifyEmailPage() {
   const [params] = useSearchParams();
   const token = params.get('token') || '';
   const { token: authToken, setUser } = useAuth();
+  const startedFor = useRef('');
   const [status, setStatus] = useState(token ? 'verifying' : 'error');
   const [message, setMessage] = useState(token ? '' : t('verify.missingToken'));
 
   useEffect(() => {
-    if (!token) return;
+    if (!token || startedFor.current === token) return;
+    startedFor.current = token;
     let cancelled = false;
     axios.post('/api/auth/verify-email', { token })
       .then(async () => {

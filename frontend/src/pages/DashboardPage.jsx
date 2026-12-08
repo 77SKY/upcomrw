@@ -67,6 +67,17 @@ export default function DashboardPage() {
       setSending(false);
     }
   };
+  const deleteMessage = async (messageId) => {
+    if (!activeConv) return;
+    if (!confirm(t('dash.messages.confirmDelete'))) return;
+    try {
+      await axios.delete(`/api/conversations/${activeConv.id}/messages/${messageId}`);
+      setMessages(prev => prev.filter(m => String(m.id) !== String(messageId)));
+      await fetchData();
+    } catch (e) {
+      setMsg(e.response?.data?.error || t('dash.messages.deleteFailed'));
+    }
+  };
   const startConversationWithContact = async (value) => {
     if (!value) return;
     const [role, id, childId] = String(value).split(':');
@@ -169,6 +180,7 @@ export default function DashboardPage() {
       const { data } = await axios.post('/api/auth/resend-verification');
       if (data.alreadyVerified) setResendMsg(t('dash.verify.already'));
       else if (data.devVerifyUrl) setResendMsg('Dev mode: ' + data.devVerifyUrl);
+      else if (data.sent === false) setResendMsg(t('dash.verify.failed'));
       else setResendMsg(t('dash.verify.sent'));
     } catch (e) {
       setResendMsg(e.response?.data?.error || t('dash.verify.failed'));
@@ -409,7 +421,16 @@ export default function DashboardPage() {
             <div key={m.id} className={`p-3 rounded-xl text-sm ${m.sender_user_id === user?.id ? 'bg-rw-blue/10 ml-8' : 'bg-gray-50 dark:bg-gray-700 mr-8'}`}>
               <div className="text-xs text-gray-400 mb-1 flex items-center justify-between gap-2">
                 <span>{m.sender_user_id === user?.id ? t('dash.messages.you') : m.sender_name}</span>
-                {m.created_at && <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+                <span className="flex items-center gap-2">
+                  {m.created_at && <span>{new Date(m.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
+                  {(m.sender_user_id === user?.id || user?.role === 'admin') && (
+                    <button type="button" onClick={() => deleteMessage(m.id)} title={t('dash.messages.delete')}
+                      aria-label={t('dash.messages.delete')}
+                      className="px-1.5 py-0.5 rounded text-red-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors">
+                      {t('dash.messages.delete')}
+                    </button>
+                  )}
+                </span>
               </div>
               <div className="text-gray-900 dark:text-white whitespace-pre-wrap break-words">{m.body}</div>
             </div>

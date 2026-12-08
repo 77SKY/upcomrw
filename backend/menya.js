@@ -897,9 +897,10 @@ function register(ctx) {
           studentUserId = child.child_user_id;
         }
         if (user.role === 'tutor' || user.role === 'admin') return { error: 'Only learners and parents can message tutors.' };
+        const parentUserId = user.role === 'parent' ? user.id : null;
         const conversation = await one(
-          'INSERT INTO conversations (student_user_id,tutor_id) VALUES ($1,$2) ON CONFLICT (student_user_id,tutor_id) DO UPDATE SET student_user_id=EXCLUDED.student_user_id RETURNING *',
-          [studentUserId, tutor.id]
+          'INSERT INTO conversations (student_user_id,tutor_id,parent_user_id) VALUES ($1,$2,$3) ON CONFLICT (student_user_id,tutor_id,(COALESCE(parent_user_id,0))) DO UPDATE SET last_message_at=conversations.last_message_at RETURNING *',
+          [studentUserId, tutor.id, parentUserId]
         );
         const message = await one('INSERT INTO messages (conversation_id,sender_user_id,body) VALUES ($1,$2,$3) RETURNING *', [conversation.id, user.id, body.slice(0, 2000)]);
         await pool.query('UPDATE conversations SET last_message_at=NOW() WHERE id=$1', [conversation.id]);
