@@ -35,6 +35,14 @@ export default function AdminPage() {
   const [editingUser, setEditingUser] = useState(null);
   const [userForm, setUserForm] = useState({ name: '', email: '', role: 'user', status: 'active' });
   const [showUserForm, setShowUserForm] = useState(false);
+  // Placement requests and admin-led tutor assignments
+  const [placementRequests, setPlacementRequests] = useState([]);
+  const [assignments, setAssignments] = useState([]);
+  const [assignForm, setAssignForm] = useState(null);
+  const [editingAssignmentId, setEditingAssignmentId] = useState(null);
+  const [assignmentForm, setAssignmentForm] = useState({ subject: '', level: '', status: 'confirmed', meeting_at: '', duration: '60', price: '', currency: 'USD', negotiable: true, admin_note: '' });
+  const [connectSearch, setConnectSearch] = useState('');
+  const [connectFilter, setConnectFilter] = useState('awaiting');
 
   useEffect(() => {
     if (user && user.role !== 'admin') navigate('/dashboard');
@@ -49,6 +57,8 @@ export default function AdminPage() {
       axios.get('/api/learners'),
       axios.get('/api/sessions'),
       axios.get('/api/admin/users'),
+      axios.get('/api/admin/intake-requests'),
+      axios.get('/api/tutor-assignments'),
     ]);
     if (results[0].status === 'fulfilled') setStats(results[0].value.data);
     if (results[1].status === 'fulfilled') setReports(results[1].value.data);
@@ -57,6 +67,8 @@ export default function AdminPage() {
     if (results[4].status === 'fulfilled') setLearners(results[4].value.data);
     if (results[5].status === 'fulfilled') setSessions(results[5].value.data);
     if (results[6].status === 'fulfilled') setUsers(results[6].value.data);
+    if (results[7].status === 'fulfilled') setPlacementRequests(results[7].value.data || []);
+    if (results[8].status === 'fulfilled') setAssignments(results[8].value.data || []);
   };
 
   useEffect(() => {
@@ -324,6 +336,137 @@ export default function AdminPage() {
     setShowSessionForm(false);
   };
 
+  // Placements & admin-led tutor assignments
+  const toLocalInput = (value) => (value ? new Date(value).toISOString().slice(0, 16) : '');
+  const defaultFirstMeeting = () => {
+    const d = new Date(Date.now() + 86400000);
+    d.setHours(16, 0, 0, 0);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  };
+
+  const openAssign = (req) => {
+    setEditingAssignmentId(null);
+    setAssignForm({
+      learner_user_id: req.learner_user_id,
+      learner_name: req.learner_name,
+      subject: req.subject || req.tutor_subject || '',
+      level: req.learner_level || req.difficulty || '',
+      main_difficulty: req.main_difficulty || '',
+      goal: req.goal || '',
+      location: req.location || '',
+      preferred_days: req.preferred_days || '',
+      preferred_time: req.preferred_time || '',
+      tutor_id: req.tutor_id ? String(req.tutor_id) : '',
+      meeting_at: defaultFirstMeeting(),
+      duration: '60',
+      price: '',
+      currency: 'USD',
+      negotiable: true,
+      admin_note: '',
+    });
+  };
+
+  const selectConnectTutor = (tutor) => {
+    setAssignForm(prev => prev ? {
+      ...prev,
+      tutor_id: String(tutor.id),
+      subject: prev.subject || tutor.subject || '',
+      currency: prev.currency || tutor.currency || 'USD',
+      price: prev.price || (tutor.hourly_rate != null ? String(tutor.hourly_rate) : ''),
+    } : prev);
+  };
+
+  const submitAssignment = async (e) => {
+    e.preventDefault();
+    if (!assignForm?.tutor_id) { setMsg('Choose a tutor to assign.'); return; }
+    setLoading(true);
+    setMsg('');
+    try {
+      const res = await axios.post('/api/admin/tutor-assignments', {
+        learner_user_id: Number(assignForm.learner_user_id),
+        tutor_id: Number(assignForm.tutor_id),
+        subject: assignForm.subject,
+        level: assignForm.level,
+        meeting_at: assignForm.meeting_at || null,
+        duration: Number(assignForm.duration) || 60,
+        price: Number(assignForm.price) || 0,
+        currency: assignForm.currency || 'USD',
+        negotiable: assignForm.negotiable,
+        admin_note: assignForm.admin_note,
+      });
+      setMsg(`Tutor assigned. Confirmation sent to ${assignForm.learner_name || 'the learner'} (${res.data?.tutor_name || ''}).`);
+      setAssignForm(null);
+      fetchData();
+    } catch (err) {
+      setMsg(err.response?.data?.error || 'Failed to assign tutor');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const openEditAssignment = (a) => {
+    setEditingAssignmentId(a.id);
+    setAssignmentForm({
+      subject: a.subject || '',
+      level: a.level || '',
+      status: a.status || 'confirmed',
+      meeting_at: toLocalInput(a.meeting_at),
+      duration: String(a.duration || 60),
+      price: a.price != null ? String(a.price) : '',
+      currency: a.currency || 'USD',
+      negotiable: a.negotiable !== false,
+      admin_note: a.admin_note || '',
+    });
+  };
+
+  const submitAssignmentUpdate = async (e) => {
+    e.preventDefault();
+    if (!editingAssignmentId) return;
+    setLoading(true);
+    setMsg('');
+    try {
+      await axios.put(`/api/admin/tutor-assignments/${editingAssignmentId}`, {
+        subject: assignmentForm.subject,
+        level: assignmentForm.level || null,
+        status: assignmentForm.status,
+        meeting_at: assignmentForm.meeting_at || null,
+        duration: Number(assignmentForm.duration) || 60,
+        price: assignmentForm.price === '' ? null : Number(assignmentForm.price),
+        currency: assignmentForm.currency,
+        negotiable: assignmentForm.negotiable,
+        admin_note: assignmentForm.admin_note,
+        notify: true,
+      });
+      setMsg('Assignment updated and confirmation sent to the learner.');
+      setEditingAssignmentId(null);
+      fetchData();
+    } catch (err) {
+      setMsg(err.response?.data?.error || 'Failed to update assignment');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const acceptProposal = async (a) => {
+    setLoading(true);
+    setMsg('');
+    try {
+      await axios.put(`/api/admin/tutor-assignments/${a.id}`, {
+        price: Number(a.proposed_price),
+        status: 'confirmed',
+        negotiable: true,
+        notify: true,
+        admin_note: 'Admin accepted your counter-offer.',
+      });
+      setMsg('Proposal accepted and confirmed to the learner.');
+      fetchData();
+    } catch (err) {
+      setMsg(err.response?.data?.error || 'Failed to accept proposal');
+    } finally {
+      setLoading(false);
+    }
+  };
+
   // Users
   const editUser = (u) => {
     setEditingUser(u);
@@ -379,6 +522,11 @@ export default function AdminPage() {
     pending: 'bg-yellow-100 text-yellow-700 border-yellow-200',
     in_progress: 'bg-blue-100 text-blue-700 border-blue-200',
     resolved: 'bg-green-100 text-green-700 border-green-200',
+    confirmed: 'bg-green-100 text-green-700 border-green-200',
+    negotiating: 'bg-amber-100 text-amber-700 border-amber-200',
+    cancelled: 'bg-red-50 text-red-600 border-red-200',
+    scheduled: 'bg-blue-100 text-blue-700 border-blue-200',
+    completed: 'bg-green-100 text-green-700 border-green-200',
     active: 'bg-rw-green/10 text-rw-green-dark border-rw-green/20',
     inactive: 'bg-red-50 text-red-600 border-red-200',
   }[s] || 'bg-gray-100 text-gray-700');
@@ -387,6 +535,7 @@ export default function AdminPage() {
 
   const navItems = [
     { key: 'stats', label: 'Dashboard', icon: 'home' },
+    { key: 'connect', label: 'Connect tutor & student', icon: 'users', badge: placementRequests.filter(r => !r.assignment_id || r.assignment_status === 'cancelled').length || undefined },
     { key: 'reports', label: 'Reports', icon: 'support', badge: stats.pendingReports || undefined },
     { key: 'notifications', label: 'Notifications', icon: 'bell' },
     { key: 'sessions', label: 'Sessions', icon: 'calendar' },
@@ -438,6 +587,332 @@ export default function AdminPage() {
             </div>
           </div>
         )}
+
+        {/* ── Connect tutor & student ──────────── */}
+        {tab === 'connect' && (() => {
+          const awaiting = placementRequests.filter(r => !r.assignment_status || r.assignment_status === 'cancelled');
+          const activeConnections = assignments.filter(a => a.status !== 'cancelled');
+          const q = connectSearch.trim().toLowerCase();
+          const matchesSearch = (r) => !q || [r.learner_name, r.learner_email, r.main_difficulty, r.goal, r.location, r.tutor_preference]
+            .filter(Boolean).join(' ').toLowerCase().includes(q);
+          const visibleLearners = placementRequests.filter(r => {
+            if (!matchesSearch(r)) return false;
+            const connected = r.assignment_status && r.assignment_status !== 'cancelled';
+            if (connectFilter === 'awaiting') return !connected;
+            if (connectFilter === 'connected') return !!connected;
+            return true;
+          });
+          const suggestedTutors = assignForm ? tutors
+            .filter(t => t.status === 'active')
+            .map(t => {
+              const haystack = `${t.subject || ''} ${t.specialties || ''} ${t.bio || ''}`.toLowerCase();
+              const words = `${assignForm.subject || ''} ${assignForm.main_difficulty || ''}`
+                .toLowerCase().split(/[^a-z]+/).filter(w => w.length > 3);
+              const hits = words.filter(w => haystack.includes(w)).length;
+              const sameLevel = assignForm.level && haystack.includes(String(assignForm.level).toLowerCase());
+              return { tutor: t, score: hits + (sameLevel ? 2 : 0) };
+            })
+            .sort((a, b) => b.score - a.score || String(a.tutor.name).localeCompare(String(b.tutor.name)))
+            : [];
+          return (
+            <div className="space-y-5">
+              <div className="rounded-2xl border border-rw-blue/20 bg-gradient-to-r from-rw-blue to-rw-blue-dark p-5 sm:p-6 text-white shadow-sm">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div>
+                    <p className="text-[11px] uppercase tracking-widest text-white/70 font-semibold">Admin workspace</p>
+                    <h3 className="text-xl font-bold mt-0.5">Connect a learner with the right tutor</h3>
+                    <p className="text-sm text-white/80 mt-1 max-w-2xl">Pick a learner, choose a suggested tutor, set the first meeting and price, then connect. The learner and tutor are notified and their chat opens immediately.</p>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3 text-center shrink-0">
+                    <div className="rounded-xl bg-white/10 px-4 py-3 backdrop-blur">
+                      <p className="text-2xl font-extrabold leading-none">{awaiting.length}</p>
+                      <p className="text-[11px] text-white/75 mt-1">Awaiting match</p>
+                    </div>
+                    <div className="rounded-xl bg-white/10 px-4 py-3 backdrop-blur">
+                      <p className="text-2xl font-extrabold leading-none">{activeConnections.length}</p>
+                      <p className="text-[11px] text-white/75 mt-1">Connected</p>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {editingAssignmentId && (
+                <div className="bg-white dark:bg-gray-800 rounded-2xl p-5 sm:p-6 border border-rw-blue/30 shadow-sm">
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <h4 className="font-bold text-gray-900 dark:text-white">Update connection plan</h4>
+                      <p className="text-sm text-gray-500 dark:text-gray-400">The learner and tutor are notified of any change.</p>
+                    </div>
+                    <button onClick={() => setEditingAssignmentId(null)} className="text-gray-400 hover:text-gray-600 text-xl">&times;</button>
+                  </div>
+                  <form onSubmit={submitAssignmentUpdate} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <label className="auth-label">Subject
+                      <input value={assignmentForm.subject} onChange={e => setAssignmentForm({ ...assignmentForm, subject: e.target.value })}
+                        className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                    </label>
+                    <label className="auth-label">Level
+                      <select value={assignmentForm.level} onChange={e => setAssignmentForm({ ...assignmentForm, level: e.target.value })}
+                        className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                        <option value="">Not set</option>
+                        <option value="Primary">Primary</option>
+                        <option value="Secondary">Secondary</option>
+                      </select>
+                    </label>
+                    <label className="auth-label">Status
+                      <select value={assignmentForm.status} onChange={e => setAssignmentForm({ ...assignmentForm, status: e.target.value })}
+                        className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                        <option value="pending">Pending</option>
+                        <option value="negotiating">Negotiating</option>
+                        <option value="confirmed">Confirmed</option>
+                        <option value="cancelled">Cancelled</option>
+                      </select>
+                    </label>
+                    <label className="auth-label">Meeting time
+                      <input type="datetime-local" value={assignmentForm.meeting_at} onChange={e => setAssignmentForm({ ...assignmentForm, meeting_at: e.target.value })}
+                        className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                    </label>
+                    <label className="auth-label">Duration (minutes)
+                      <input type="number" min="15" max="480" value={assignmentForm.duration} onChange={e => setAssignmentForm({ ...assignmentForm, duration: e.target.value })}
+                        className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                    </label>
+                    <label className="auth-label">Price
+                      <div className="flex gap-2">
+                        <input type="number" min="0" step="0.01" value={assignmentForm.price} onChange={e => setAssignmentForm({ ...assignmentForm, price: e.target.value })}
+                          className="flex-1 px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                        <select value={assignmentForm.currency} onChange={e => setAssignmentForm({ ...assignmentForm, currency: e.target.value })}
+                          className="px-3 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                          <option value="USD">USD</option>
+                          <option value="RWF">RWF</option>
+                        </select>
+                      </div>
+                    </label>
+                    <label className="auth-label sm:col-span-2">Note to learner
+                      <input value={assignmentForm.admin_note} onChange={e => setAssignmentForm({ ...assignmentForm, admin_note: e.target.value })}
+                        className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                    </label>
+                    <label className="sm:col-span-2 flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                      <input type="checkbox" checked={assignmentForm.negotiable} onChange={e => setAssignmentForm({ ...assignmentForm, negotiable: e.target.checked })} />
+                      Price is negotiable
+                    </label>
+                    <div className="sm:col-span-2 flex gap-3">
+                      <button type="submit" disabled={loading} className="px-6 py-3 bg-gradient-to-r from-rw-blue to-rw-blue-dark text-white text-sm font-semibold rounded-xl disabled:opacity-50">{loading ? 'Saving…' : 'Save & send confirmation'}</button>
+                      <button type="button" onClick={() => setEditingAssignmentId(null)} className="px-6 py-3 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-sm font-semibold rounded-xl">Cancel</button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 items-start">
+                <div className="xl:col-span-2 bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm overflow-hidden">
+                  <div className="p-4 border-b border-gray-100 dark:border-gray-700">
+                    <div className="flex items-center justify-between gap-3">
+                      <h4 className="font-bold text-gray-900 dark:text-white">Learners</h4>
+                      <span className="text-xs text-gray-500 dark:text-gray-400">{visibleLearners.length} shown</span>
+                    </div>
+                    <input value={connectSearch} onChange={e => setConnectSearch(e.target.value)} placeholder="Search name, email, difficulty or area…"
+                      className="mt-3 w-full px-4 py-2.5 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                    <div className="mt-3 flex gap-1.5">
+                      {[['awaiting', 'Awaiting'], ['connected', 'Connected'], ['all', 'All']].map(([key, label]) => (
+                        <button key={key} type="button" onClick={() => setConnectFilter(key)}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${connectFilter === key ? 'bg-rw-blue text-white' : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'}`}>
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="max-h-[640px] overflow-y-auto p-2 space-y-2">
+                    {visibleLearners.length === 0 ? (
+                      <p className="p-4 text-sm text-gray-500 dark:text-gray-400">No learners match this view.</p>
+                    ) : visibleLearners.map(r => {
+                      const connected = r.assignment_status && r.assignment_status !== 'cancelled';
+                      const selected = String(assignForm?.learner_user_id) === String(r.learner_user_id);
+                      return (
+                        <button key={r.learner_user_id} type="button" onClick={() => openAssign(r)}
+                          className={`w-full text-left p-3.5 rounded-xl border transition-colors ${selected ? 'border-rw-blue bg-rw-blue/5 ring-1 ring-rw-blue/20' : 'border-gray-100 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-gray-900 dark:text-white truncate">{r.learner_name}</p>
+                              <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{r.learner_email}</p>
+                            </div>
+                            <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border capitalize shrink-0 ${connected ? statusColor(r.assignment_status) : 'bg-yellow-100 text-yellow-700 border-yellow-200'}`}>
+                              {connected ? r.assignment_status : 'Awaiting'}
+                            </span>
+                          </div>
+                          <p className="mt-2 text-xs text-gray-600 dark:text-gray-300 line-clamp-2"><strong>{r.main_difficulty || 'No difficulty set'}</strong>{r.goal ? ` · ${r.goal}` : ''}</p>
+                          <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-gray-400 dark:text-gray-500">
+                            <span>{r.learner_level || 'Level TBC'}</span>
+                            <span>{r.location || 'Area TBC'}</span>
+                            {connected && r.tutor_name && <span className="text-green-600 dark:text-green-300 font-medium">{r.tutor_name}</span>}
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="xl:col-span-3">
+                  {!assignForm ? (
+                    <div className="bg-white dark:bg-gray-800 rounded-2xl border border-dashed border-gray-200 dark:border-gray-700 p-10 text-center">
+                      <div className="w-14 h-14 rounded-2xl bg-rw-blue/10 text-rw-blue flex items-center justify-center mx-auto text-2xl font-bold">M</div>
+                      <p className="mt-4 font-semibold text-gray-900 dark:text-white">Select a learner to connect</p>
+                      <p className="text-sm text-gray-500 dark:text-gray-400 mt-1 max-w-sm mx-auto">Choose a learner from the list. Suggested tutors will appear based on their intake answers.</p>
+                    </div>
+                  ) : (
+                    <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm">
+                      <div className="p-5 border-b border-gray-100 dark:border-gray-700 flex items-start justify-between gap-3">
+                        <div>
+                          <p className="text-xs uppercase tracking-wide text-rw-blue font-semibold">Connecting learner</p>
+                          <h4 className="font-bold text-lg text-gray-900 dark:text-white">{assignForm.learner_name}</h4>
+                          <p className="text-sm text-gray-500 dark:text-gray-400">{assignForm.main_difficulty || 'No main difficulty'} · {assignForm.location || 'Area TBC'}</p>
+                        </div>
+                        <button type="button" onClick={() => setAssignForm(null)} className="text-gray-400 hover:text-gray-600 text-xl leading-none">&times;</button>
+                      </div>
+                      <div className="p-5 space-y-5">
+                        <div className="rounded-xl bg-gray-50 dark:bg-gray-700/60 p-3.5 text-sm text-gray-600 dark:text-gray-300">
+                          <p><strong className="text-gray-900 dark:text-white">Goal:</strong> {assignForm.goal || '—'}</p>
+                          <p className="mt-1"><strong className="text-gray-900 dark:text-white">Best time:</strong> {assignForm.preferred_days || 'Flexible'} · {assignForm.preferred_time || 'Any time'}</p>
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-sm font-semibold text-gray-800 dark:text-gray-200">Suggested tutors</p>
+                            <span className="text-xs text-gray-400">Matched to subject and level</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                            {suggestedTutors.slice(0, 6).map(({ tutor, score }) => {
+                              const chosen = String(assignForm.tutor_id) === String(tutor.id);
+                              return (
+                                <button key={tutor.id} type="button" onClick={() => selectConnectTutor(tutor)}
+                                  className={`text-left p-3 rounded-xl border transition-colors ${chosen ? 'border-rw-blue bg-rw-blue/5 ring-1 ring-rw-blue/20' : 'border-gray-200 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'}`}>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-semibold text-sm text-gray-900 dark:text-white truncate">{tutor.name}</span>
+                                    {score > 0 && <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 shrink-0">Suggested</span>}
+                                  </div>
+                                  <p className="text-xs text-gray-500 dark:text-gray-400 truncate">{tutor.subject}</p>
+                                  {tutor.hourly_rate != null && <p className="text-xs text-gray-400 mt-0.5">{tutor.currency || 'RWF'} {Number(tutor.hourly_rate).toLocaleString()} / hr</p>}
+                                </button>
+                              );
+                            })}
+                          </div>
+                          <label className="auth-label mt-3">
+                            Or choose another tutor
+                            <select value={assignForm.tutor_id} onChange={e => {
+                              const picked = tutors.find(x => String(x.id) === String(e.target.value));
+                              if (picked) selectConnectTutor(picked);
+                              else setAssignForm({ ...assignForm, tutor_id: '' });
+                            }}
+                              className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                              <option value="">Select a tutor</option>
+                              {tutors.filter(t => t.status === 'active').map(t => <option key={t.id} value={t.id}>{t.name} ({t.subject})</option>)}
+                            </select>
+                          </label>
+                        </div>
+
+                        <form onSubmit={submitAssignment} className="space-y-4 pt-4 border-t border-gray-100 dark:border-gray-700">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <label className="auth-label">Subject / focus
+                              <input value={assignForm.subject} onChange={e => setAssignForm({ ...assignForm, subject: e.target.value })}
+                                placeholder="Defaults to the tutor's subject"
+                                className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                            </label>
+                            <label className="auth-label">Level
+                              <select value={assignForm.level} onChange={e => setAssignForm({ ...assignForm, level: e.target.value })}
+                                className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                                <option value="">Not set</option>
+                                <option value="Primary">Primary</option>
+                                <option value="Secondary">Secondary</option>
+                              </select>
+                            </label>
+                            <label className="auth-label">First meeting time
+                              <input type="datetime-local" required value={assignForm.meeting_at} onChange={e => setAssignForm({ ...assignForm, meeting_at: e.target.value })}
+                                className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                            </label>
+                            <label className="auth-label">Duration (minutes)
+                              <input type="number" min="15" max="480" value={assignForm.duration} onChange={e => setAssignForm({ ...assignForm, duration: e.target.value })}
+                                className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                            </label>
+                            <label className="auth-label">Price
+                              <div className="flex gap-2">
+                                <input type="number" min="0" step="0.01" required value={assignForm.price} onChange={e => setAssignForm({ ...assignForm, price: e.target.value })}
+                                  placeholder="0.00" className="flex-1 px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                                <select value={assignForm.currency} onChange={e => setAssignForm({ ...assignForm, currency: e.target.value })}
+                                  className="px-3 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue">
+                                  <option value="USD">USD</option>
+                                  <option value="RWF">RWF</option>
+                                </select>
+                              </div>
+                            </label>
+                            <label className="auth-label">Note to learner (optional)
+                              <input value={assignForm.admin_note} onChange={e => setAssignForm({ ...assignForm, admin_note: e.target.value })}
+                                placeholder="e.g. The tutor will bring practice books."
+                                className="px-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-xl text-sm text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rw-blue" />
+                            </label>
+                          </div>
+                          <label className="flex items-center gap-2 text-sm text-gray-600 dark:text-gray-300">
+                            <input type="checkbox" checked={assignForm.negotiable} onChange={e => setAssignForm({ ...assignForm, negotiable: e.target.checked })} />
+                            Price is negotiable (recommended)
+                          </label>
+                          <div className="flex flex-wrap gap-3">
+                            <button type="submit" disabled={loading || !assignForm.tutor_id}
+                              className="px-6 py-3 bg-gradient-to-r from-rw-blue to-rw-blue-dark text-white text-sm font-semibold rounded-xl disabled:opacity-50">
+                              {loading ? 'Connecting…' : 'Connect tutor & notify learner'}
+                            </button>
+                            <button type="button" onClick={() => setAssignForm(null)} className="px-6 py-3 bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 text-sm font-semibold rounded-xl">Cancel</button>
+                          </div>
+                        </form>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              <div className="bg-white dark:bg-gray-800 rounded-2xl border border-gray-100 dark:border-gray-700 shadow-sm">
+                <div className="p-5 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between gap-3">
+                  <div>
+                    <h4 className="font-bold text-gray-900 dark:text-white">Current connections</h4>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">Learner and tutor pairs that MENYA has connected.</p>
+                  </div>
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-rw-blue/10 text-rw-blue">{activeConnections.length}</span>
+                </div>
+                <div className="p-4 space-y-3">
+                  {activeConnections.length === 0 ? (
+                    <p className="text-sm text-gray-500 dark:text-gray-400 p-2">No connections yet. Connect a learner above.</p>
+                  ) : activeConnections.map(a => (
+                    <div key={a.id} className="rounded-xl border border-gray-100 dark:border-gray-700 p-4">
+                      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-bold text-gray-900 dark:text-white">{a.learner_name}</h4>
+                            <span className="text-gray-400">↔</span>
+                            <h4 className="font-bold text-gray-900 dark:text-white">{a.tutor_name}</h4>
+                            <span className={`text-xs font-semibold px-2.5 py-0.5 rounded-full border capitalize ${statusColor(a.status)}`}>{a.status}</span>
+                          </div>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-gray-600 dark:text-gray-300">
+                            <span>Subject: <strong>{a.subject}</strong></span>
+                            <span>Level: <strong>{a.level || '—'}</strong></span>
+                            <span>Meeting: <strong>{a.meeting_at ? new Date(a.meeting_at).toLocaleString() : 'TBC'}</strong></span>
+                            <span>Duration: <strong>{a.duration || 60} min</strong></span>
+                            <span>Price: <strong>{a.currency || 'USD'} {Number(a.price || 0).toFixed(2)}</strong>{a.negotiable ? ' · negotiable' : ''}</span>
+                          </div>
+                          {a.admin_note && <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">Note: {a.admin_note}</p>}
+                          {a.proposed_price != null && (
+                            <p className="mt-2 text-sm text-amber-700 dark:text-amber-300">Counter-offer: {a.currency || 'USD'} {Number(a.proposed_price).toFixed(2)}{a.learner_note ? ` — ${a.learner_note}` : ''}</p>
+                          )}
+                        </div>
+                        <div className="flex flex-col gap-2 sm:items-end shrink-0">
+                          {a.proposed_price != null && a.status !== 'confirmed' && (
+                            <button onClick={() => acceptProposal(a)} disabled={loading} className="px-4 py-2.5 bg-green-600 text-white text-sm font-semibold rounded-xl disabled:opacity-50">Accept offer</button>
+                          )}
+                          <button onClick={() => openEditAssignment(a)} className="px-4 py-2.5 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 text-sm font-semibold rounded-xl">Update plan</button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
         {/* ── Reports ──────────────────────────── */}
         {tab === 'reports' && (

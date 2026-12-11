@@ -25,6 +25,13 @@ export function AuthProvider({ children }) {
     }
   }, [token]);
 
+  const authenticate = (nextToken, nextUser) => {
+    localStorage.setItem('token', nextToken);
+    axios.defaults.headers.common['Authorization'] = `Bearer ${nextToken}`;
+    setToken(nextToken);
+    setUser(nextUser);
+  };
+
   const login = async (email, password) => {
     const res = await axios.post('/api/auth/login', { email, password }).catch(err => {
       if (err.response?.data?.deactivated) setDeactivatedInfo(err.response.data);
@@ -56,7 +63,7 @@ export function AuthProvider({ children }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, register, logout, deactivatedInfo, clearDeactivated: () => setDeactivatedInfo(null), setUser }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout, authenticate, deactivatedInfo, clearDeactivated: () => setDeactivatedInfo(null), setUser }}>
       {children}
     </AuthContext.Provider>
   );

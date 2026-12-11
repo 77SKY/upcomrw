@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
@@ -8,33 +8,41 @@ export default function VerifyEmailPage() {
   const { t } = useLanguage();
   const [params] = useSearchParams();
   const token = params.get('token') || '';
-  const { token: authToken, setUser } = useAuth();
-  const startedFor = useRef('');
+  const { token: authToken, setUser, authenticate } = useAuth();
+  const navigate = useNavigate();
+  const requestRef = useRef(null);
+  const settledRef = useRef(false);
   const [status, setStatus] = useState(token ? 'verifying' : 'error');
   const [message, setMessage] = useState(token ? '' : t('verify.missingToken'));
 
   useEffect(() => {
-    if (!token || startedFor.current === token) return;
-    startedFor.current = token;
-    let cancelled = false;
-    axios.post('/api/auth/verify-email', { token })
-      .then(async () => {
-        if (cancelled) return;
+    if (!token) return;
+    if (!requestRef.current || requestRef.current.token !== token) {
+      settledRef.current = false;
+      requestRef.current = { token, promise: axios.post('/api/auth/verify-email', { token }) };
+    }
+    const { promise } = requestRef.current;
+    promise
+      .then(({ data }) => {
+        if (settledRef.current) return;
+        settledRef.current = true;
         setStatus('success');
+        if (data?.token && data?.user) {
+          authenticate(data.token, data.user);
+          navigate('/dashboard', { replace: true });
+          return;
+        }
         if (authToken) {
-          try {
-            const { data } = await axios.get('/api/auth/me');
-            if (!cancelled) setUser(data);
-          } catch {}
+          axios.get('/api/auth/me').then(res => setUser(res.data)).catch(() => {});
         }
       })
       .catch(err => {
-        if (cancelled) return;
+        if (settledRef.current) return;
+        settledRef.current = true;
         setStatus('error');
         setMessage(err.response?.data?.error || t('verify.invalid'));
       });
-    return () => { cancelled = true; };
-  }, [token, authToken, setUser, t]);
+  }, [token, authToken, authenticate, navigate, setUser, t]);
 
   return (
     <div className="app-site">
@@ -42,7 +50,7 @@ export default function VerifyEmailPage() {
         <aside className="auth-aside">
           <Link className="brand" to="/" aria-label="MENYA home">
             <span className="brand-mark" aria-hidden="true"><img src="/logo.png" alt="" /></span>
-            <span>MENYA Plus</span>
+            <span className="brand-text"><span className="brand-mena">MENYA</span> <span className="brand-plus">Plus</span></span>
           </Link>
           <h2>{t('verify.asideTitle')}</h2>
           <p>{t('verify.asideText')}</p>

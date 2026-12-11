@@ -36,7 +36,7 @@ export default function LoginPage() {
         <aside className="auth-aside">
           <Link className="brand" to="/" aria-label="MENYA home">
             <span className="brand-mark" aria-hidden="true"><img src="/logo.png" alt="" /></span>
-            <span>MENYA Plus</span>
+            <span className="brand-text"><span className="brand-mena">MENYA</span> <span className="brand-plus">Plus</span></span>
           </Link>
           <h2>{t('login.asideTitle')}</h2>
           <p>{t('login.asideText')}</p>

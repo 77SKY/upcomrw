@@ -11,6 +11,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [role, setRole] = useState('user');
+  const [level, setLevel] = useState('');
   const [phone, setPhone] = useState('');
   const [subject, setSubject] = useState('');
   const [headline, setHeadline] = useState('');
@@ -54,6 +55,7 @@ export default function RegisterPage() {
         password,
         role,
         phone,
+        ...(role === 'user' ? { level } : {}),
         ...(role === 'tutor' ? {
           subject,
           headline,
@@ -63,7 +65,7 @@ export default function RegisterPage() {
           avatar_url: photo,
         } : {}),
       });
-      navigate('/dashboard');
+      navigate(role === 'user' ? '/dashboard?tab=intake' : '/dashboard');
     } catch (err) {
       setError(err.response?.data?.error || t('register.failed'));
     } finally {
@@ -77,7 +79,7 @@ export default function RegisterPage() {
         <aside className="auth-aside">
           <Link className="brand" to="/" aria-label="MENYA home">
             <span className="brand-mark" aria-hidden="true"><img src="/logo.png" alt="" /></span>
-            <span>MENYA Plus</span>
+            <span className="brand-text"><span className="brand-mena">MENYA</span> <span className="brand-plus">Plus</span></span>
           </Link>
           <h2>{t('register.asideTitle')}</h2>
           <p>{t('register.asideText')}</p>
@@ -106,6 +108,17 @@ export default function RegisterPage() {
                 {t('register.email')}
                 <input className="field" type="email" required value={email} onChange={e => setEmail(e.target.value)} placeholder={t('login.emailPlaceholder')} autoComplete="email" />
               </label>
+              {role === 'user' && (
+                <label className="auth-label">
+                  {t('register.level')}
+                  <select className="field" required value={level} onChange={e => setLevel(e.target.value)}>
+                    <option value="">{t('register.levelPlaceholder')}</option>
+                    <option value="Primary">{t('register.levelPrimary')}</option>
+                    <option value="Secondary">{t('register.levelSecondary')}</option>
+                  </select>
+                  <span className="field-help">{t('register.levelHint')}</span>
+                </label>
+              )}
               <label className="auth-label">
                 {t('register.phone')}
                 <input className="field" type="tel" value={phone} onChange={e => setPhone(e.target.value)} placeholder={t('register.phonePlaceholder')} autoComplete="tel" />

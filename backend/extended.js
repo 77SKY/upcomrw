@@ -32,6 +32,88 @@ const ASSESSMENT_BANK = {
   ],
 };
 
+// Level-aware placement quizzes. Difficulty is chosen from the learner's
+// school level (Primary / Secondary) so the admin gets a useful starting point.
+const DIAGNOSTIC_BANK = {
+  Primary: {
+    Mathematics: [
+      { q: 'What is 7 + 8?', options: ['13', '15', '16', '17'], answer: 1 },
+      { q: 'What is 12 - 5?', options: ['5', '6', '7', '8'], answer: 2 },
+      { q: 'How many sides does a triangle have?', options: ['2', '3', '4', '5'], answer: 1 },
+      { q: 'What is 4 x 3?', options: ['7', '12', '14', '16'], answer: 1 },
+      { q: 'What is half of 20?', options: ['5', '10', '15', '20'], answer: 1 },
+    ],
+    English: [
+      { q: 'Choose the correct sentence.', options: ['She go to school.', 'She goes to school.', 'She going school.', 'She gone school.'], answer: 1 },
+      { q: 'What is the plural of "book"?', options: ['bookes', 'books', 'book', 'bookies'], answer: 1 },
+      { q: 'Which word is a colour?', options: ['run', 'blue', 'jump', 'sing'], answer: 1 },
+      { q: 'Choose the correct article: ___ apple.', options: ['a', 'an', 'the', 'none'], answer: 1 },
+      { q: 'What is the opposite of "big"?', options: ['tall', 'small', 'wide', 'long'], answer: 1 },
+    ],
+    Science: [
+      { q: 'What gas do plants absorb?', options: ['Oxygen', 'Nitrogen', 'Carbon dioxide', 'Hydrogen'], answer: 2 },
+      { q: 'How many legs does a spider have?', options: ['4', '6', '8', '10'], answer: 2 },
+      { q: 'Water boils at what temperature?', options: ['50°C', '75°C', '100°C', '150°C'], answer: 2 },
+      { q: 'The basic unit of life is the...', options: ['atom', 'cell', 'molecule', 'organ'], answer: 1 },
+      { q: 'Which planet do we live on?', options: ['Mars', 'Earth', 'Venus', 'Jupiter'], answer: 1 },
+    ],
+    Kinyarwanda: [
+      { q: 'Muraho bisobanura iki?', options: ['Goodbye', 'Hello', 'Thank you', 'Sorry'], answer: 1 },
+      { q: 'Murakoze bisobanura iki?', options: ['Welcome', 'Thank you', 'Good night', 'Please'], answer: 1 },
+      { q: 'Amazi ni iki?', options: ['Fire', 'Water', 'Air', 'Soil'], answer: 1 },
+      { q: 'Umwana ni iki?', options: ['Child', 'Parent', 'Teacher', 'Friend'], answer: 0 },
+      { q: 'Ijambo "ishuri" risobanura iki?', options: ['Home', 'School', 'Market', 'Road'], answer: 1 },
+    ],
+  },
+  Secondary: {
+    Mathematics: [
+      { q: 'Solve: 3x = 21', options: ['x = 6', 'x = 7', 'x = 8', 'x = 9'], answer: 1 },
+      { q: 'What is 25% of 200?', options: ['25', '40', '50', '75'], answer: 2 },
+      { q: 'Area of a rectangle 6cm by 4cm?', options: ['10 cm²', '20 cm²', '24 cm²', '28 cm²'], answer: 2 },
+      { q: 'Which is a prime number?', options: ['9', '15', '21', '29'], answer: 3 },
+      { q: 'Simplify: 2(x + 3) - x', options: ['x + 3', 'x + 6', '3x + 3', '2x + 6'], answer: 1 },
+    ],
+    English: [
+      { q: 'What is the past tense of "teach"?', options: ['teached', 'taught', 'teach', 'teaching'], answer: 1 },
+      { q: 'Pick the synonym for "happy".', options: ['sad', 'joyful', 'angry', 'tired'], answer: 1 },
+      { q: 'Which word is a noun?', options: ['quickly', 'beautiful', 'teacher', 'run'], answer: 2 },
+      { q: 'Choose the correct form: She ___ to school every day.', options: ['go', 'goes', 'going', 'gone'], answer: 1 },
+      { q: 'What is the opposite of "ancient"?', options: ['old', 'modern', 'historic', 'aged'], answer: 1 },
+    ],
+    Science: [
+      { q: 'Which planet is closest to the sun?', options: ['Venus', 'Earth', 'Mercury', 'Mars'], answer: 2 },
+      { q: 'Force equals mass times...', options: ['speed', 'acceleration', 'distance', 'time'], answer: 1 },
+      { q: 'What gas do plants absorb?', options: ['Oxygen', 'Nitrogen', 'Carbon dioxide', 'Hydrogen'], answer: 2 },
+      { q: 'The powerhouse of the cell is the...', options: ['nucleus', 'mitochondria', 'ribosome', 'membrane'], answer: 1 },
+      { q: 'Which is a renewable energy source?', options: ['Coal', 'Oil', 'Solar', 'Diesel'], answer: 2 },
+    ],
+    Kinyarwanda: [
+      { q: 'Muraho bisobanura iki?', options: ['Goodbye', 'Hello', 'Thank you', 'Sorry'], answer: 1 },
+      { q: 'Ijambo "ishuri" risobanura iki?', options: ['Home', 'School', 'Market', 'Road'], answer: 1 },
+      { q: 'Umwana ni iki?', options: ['Child', 'Parent', 'Teacher', 'Friend'], answer: 0 },
+      { q: 'Amazi ni iki?', options: ['Fire', 'Water', 'Air', 'Soil'], answer: 1 },
+      { q: 'Murakoze bisobanura iki?', options: ['Welcome', 'Thank you', 'Good night', 'Please'], answer: 1 },
+    ],
+  },
+};
+
+function normalizeLevel(value) {
+  const v = String(value || '').toLowerCase();
+  if (v === 'primary' || v === 'p' || v === 'lower') return 'Primary';
+  if (v === 'secondary' || v === 's' || v === 'upper') return 'Secondary';
+  return null;
+}
+
+function diagnosticSubjects(level) {
+  return Object.keys(DIAGNOSTIC_BANK[level] || DIAGNOSTIC_BANK.Secondary);
+}
+
+function diagnosticBank(level, subject) {
+  const bucket = DIAGNOSTIC_BANK[level];
+  if (!bucket) return null;
+  return bucket[subject] || bucket[diagnosticSubjects(level)[0]];
+}
+
 async function ensureColumn(pool, table, column, definition) {
   await pool.query(`ALTER TABLE ${table} ADD COLUMN IF NOT EXISTS ${column} ${definition}`);
 }
@@ -107,6 +189,52 @@ async function initExtendedSchema(pool) {
     subject VARCHAR(100) NOT NULL, score INT DEFAULT 0, level VARCHAR(30), answers TEXT DEFAULT '[]',
     created_at TIMESTAMP DEFAULT NOW()
   )`);
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS learner_intakes (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    level VARCHAR(50),
+    main_difficulty VARCHAR(150),
+    secondary_difficulty VARCHAR(150),
+    goal TEXT,
+    current_performance VARCHAR(100),
+    confidence VARCHAR(50),
+    learning_style VARCHAR(100),
+    attention_span VARCHAR(50),
+    lessons_per_week VARCHAR(50),
+    preferred_days VARCHAR(100),
+    preferred_time VARCHAR(100),
+    location TEXT,
+    languages VARCHAR(100),
+    tutor_preference VARCHAR(100),
+    budget VARCHAR(100),
+    notes TEXT,
+    status VARCHAR(30) DEFAULT 'pending',
+    created_at TIMESTAMP DEFAULT NOW()
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_learner_intakes_user ON learner_intakes(user_id, created_at DESC)');
+
+  await pool.query(`CREATE TABLE IF NOT EXISTS tutor_assignments (
+    id SERIAL PRIMARY KEY,
+    learner_user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    tutor_id INT NOT NULL REFERENCES tutors(id) ON DELETE CASCADE,
+    admin_id INT REFERENCES users(id) ON DELETE SET NULL,
+    subject VARCHAR(150) NOT NULL,
+    level VARCHAR(50),
+    status VARCHAR(30) DEFAULT 'pending',
+    meeting_at TIMESTAMP,
+    duration INT DEFAULT 60,
+    price NUMERIC(10,2) DEFAULT 0,
+    currency VARCHAR(10) DEFAULT 'USD',
+    negotiable BOOLEAN DEFAULT TRUE,
+    learner_note TEXT,
+    admin_note TEXT,
+    proposed_price NUMERIC(10,2),
+    created_at TIMESTAMP DEFAULT NOW(),
+    updated_at TIMESTAMP DEFAULT NOW()
+  )`);
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_tutor_assignments_learner ON tutor_assignments(learner_user_id, status)');
+  await pool.query('CREATE INDEX IF NOT EXISTS idx_tutor_assignments_tutor ON tutor_assignments(tutor_id, status)');
 
   await pool.query(`CREATE TABLE IF NOT EXISTS parent_children (
     parent_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -640,32 +768,365 @@ function register(ctx) {
   });
 
   // ── Placement tests & assessments ──────────────────────────────────────────
-  app.get('/api/assessments/subjects', (req, res) => res.json(Object.keys(ASSESSMENT_BANK)));
+  async function primaryAdminId() {
+    const row = await one("SELECT id FROM users WHERE role='admin' ORDER BY (LOWER(email)=LOWER($1)) DESC, id ASC LIMIT 1", [String(process.env.ADMIN_EMAIL || 'admin@menya.local')]);
+    return row?.id || null;
+  }
+  async function notifyAdmins(actorId, title, message) {
+    const adminId = await primaryAdminId();
+    if (!adminId) return;
+    await pool.query('INSERT INTO notifications (user_id,target_user_id,title,message,type) VALUES ($1,$2,$3,$4,$5)',
+      [actorId, adminId, title, message, 'admin']).catch(() => {});
+  }
+  async function notifyUser(actorId, targetId, title, message) {
+    if (!targetId) return;
+    await pool.query('INSERT INTO notifications (user_id,target_user_id,title,message,type) VALUES ($1,$2,$3,$4,$5)',
+      [actorId, targetId, title, message, 'admin']).catch(() => {});
+  }
+
+  // ── Learner intake (professional matching questionnaire, no subject quiz) ──
+  const intakeText = (value, max = 1000) => String(value == null ? '' : value).trim().slice(0, max);
+  const intakeSummary = (intake, learner) => [
+    `Learner: ${learner?.name || 'Learner'} (${learner?.email || ''})`,
+    `School level: ${intake.level || 'Not set'}`,
+    `Main difficulty: ${intake.main_difficulty || 'Not provided'}`,
+    `Goal: ${intake.goal || 'Not provided'}`,
+    `Current performance: ${intake.current_performance || 'Not provided'}`,
+    `Confidence: ${intake.confidence || 'Not provided'}`,
+    `Learning style: ${intake.learning_style || 'Not provided'}`,
+    `Preferred days: ${intake.preferred_days || 'Flexible'} · ${intake.preferred_time || 'Any time'}`,
+    `Home area: ${intake.location || 'Not provided'}`,
+    `Languages: ${intake.languages || 'Not provided'}`,
+    `Tutor preference: ${intake.tutor_preference || 'No preference'}`,
+    intake.notes ? `Additional notes: ${intake.notes}` : null,
+    '',
+    'Lessons are offline, in-home and one-on-one. Prices remain negotiable.',
+  ].filter(Boolean).join('\n');
+
+  app.post('/api/intake', authenticateToken, async (req, res) => {
+    try {
+      if (req.user.role !== 'user') return res.status(403).json({ error: 'Learner account required' });
+      const b = req.body || {};
+      const mainDifficulty = intakeText(b.main_difficulty, 150);
+      const goal = intakeText(b.goal, 1000);
+      const location = intakeText(b.location, 500);
+      if (!mainDifficulty) return res.status(400).json({ error: 'Please tell us the main difficulty' });
+      if (!goal) return res.status(400).json({ error: 'Please tell us the main goal' });
+      if (!location) return res.status(400).json({ error: 'Please tell us the learner home area' });
+
+      const level = normalizeLevel(b.level) || normalizeLevel(req.user.level);
+      const row = await one(
+        `INSERT INTO learner_intakes
+          (user_id,level,main_difficulty,goal,current_performance,confidence,learning_style,
+           preferred_days,preferred_time,location,languages,tutor_preference,notes)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
+         RETURNING *`,
+        [req.user.id, level, mainDifficulty, goal,
+          intakeText(b.current_performance, 100), intakeText(b.confidence, 50), intakeText(b.learning_style, 100),
+          intakeText(b.preferred_days, 100), intakeText(b.preferred_time, 100), location,
+          intakeText(b.languages, 100), intakeText(b.tutor_preference, 100), intakeText(b.notes, 2000)]
+      );
+      if (level) await pool.query('UPDATE users SET level=$1 WHERE id=$2', [level, req.user.id]).catch(() => {});
+
+      const who = await one('SELECT name,email FROM users WHERE id=$1', [req.user.id]);
+      const summary = intakeSummary(row, who);
+      const report = await one(
+        `INSERT INTO reports (user_id,title,description,status) VALUES ($1,$2,$3,'pending') RETURNING id`,
+        [req.user.id, `Learner intake: ${who?.name || 'Learner'} (${level || 'level not set'})`, summary]
+      ).catch(() => null);
+      await notifyAdmins(req.user.id, 'New learner intake submitted',
+        `${who?.name || 'A learner'} completed the matching questionnaire. Main difficulty: ${mainDifficulty}. Review the answers and assign a tutor.`);
+      res.json({ ...row, report_id: report?.id || null });
+    } catch (err) { console.error('intake submit error', err); res.status(500).json({ error: 'Server error' }); }
+  });
+
+  app.get('/api/intake/mine', authenticateToken, async (req, res) => {
+    try {
+      res.json(await q('SELECT * FROM learner_intakes WHERE user_id=$1 ORDER BY created_at DESC', [req.user.id]));
+    } catch { res.status(500).json({ error: 'Server error' }); }
+  });
+
+  app.get('/api/admin/intake-requests', authenticateToken, adminOnly, async (req, res) => {
+    try {
+      const rows = await q(`SELECT u.id AS learner_user_id, u.name AS learner_name, u.email AS learner_email,
+          u.phone AS learner_phone, u.level AS account_level,
+          i.id AS intake_id, i.level AS learner_level, i.main_difficulty, i.goal,
+          i.current_performance, i.confidence, i.learning_style,
+          i.preferred_days, i.preferred_time, i.location, i.languages, i.tutor_preference,
+          i.notes, i.status AS intake_status, i.created_at AS submitted_at,
+          ta.id AS assignment_id, ta.status AS assignment_status, ta.tutor_id, tu.name AS tutor_name,
+          ta.meeting_at, ta.duration, ta.price, ta.currency, ta.negotiable,
+          ta.proposed_price, ta.learner_note, ta.admin_note
+        FROM users u
+        JOIN LATERAL (
+          SELECT * FROM learner_intakes WHERE user_id=u.id ORDER BY created_at DESC LIMIT 1
+        ) i ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT * FROM tutor_assignments WHERE learner_user_id=u.id ORDER BY created_at DESC LIMIT 1
+        ) ta ON TRUE
+        LEFT JOIN tutors tu ON ta.tutor_id=tu.id
+        WHERE u.role='user'
+        ORDER BY i.created_at DESC`);
+      res.json(rows);
+    } catch (err) { console.error('intake requests error', err); res.status(500).json({ error: 'Server error' }); }
+  });
+
+  app.get('/api/assessments/subjects', (req, res) => {
+    const level = normalizeLevel(req.query.level);
+    res.json(level ? diagnosticSubjects(level) : Object.keys(ASSESSMENT_BANK));
+  });
   app.get('/api/assessments/questions', (req, res) => {
-    const subject = String(req.query.subject || 'Mathematics');
-    const bank = ASSESSMENT_BANK[subject] || ASSESSMENT_BANK.Mathematics;
-    res.json({ subject: ASSESSMENT_BANK[subject] ? subject : 'Mathematics', questions: bank.map(({ q, options }) => ({ q, options })) });
+    const level = normalizeLevel(req.query.level);
+    const subject = String(req.query.subject || (level ? diagnosticSubjects(level)[0] : 'Mathematics'));
+    const bank = level ? diagnosticBank(level, subject) : (ASSESSMENT_BANK[subject] || ASSESSMENT_BANK.Mathematics);
+    const resolvedSubject = level ? (DIAGNOSTIC_BANK[level]?.[subject] ? subject : diagnosticSubjects(level)[0]) : (ASSESSMENT_BANK[subject] ? subject : 'Mathematics');
+    res.json({ subject: resolvedSubject, level: level || null, questions: bank.map(({ q, options }) => ({ q, options })) });
   });
   app.post('/api/assessments', authenticateToken, async (req, res) => {
     try {
-      const subject = String(req.body.subject || 'Mathematics');
-      const bank = ASSESSMENT_BANK[subject];
+      const levelInput = normalizeLevel(req.body.level) || normalizeLevel(req.user.level);
+      const subjectInput = String(req.body.subject || '');
+      const bank = levelInput ? diagnosticBank(levelInput, subjectInput) : (ASSESSMENT_BANK[subjectInput] || ASSESSMENT_BANK.Mathematics);
+      const subject = levelInput
+        ? (DIAGNOSTIC_BANK[levelInput]?.[subjectInput] ? subjectInput : diagnosticSubjects(levelInput)[0])
+        : (ASSESSMENT_BANK[subjectInput] ? subjectInput : 'Mathematics');
       if (!bank) return res.status(400).json({ error: 'Unknown subject' });
       const answers = Array.isArray(req.body.answers) ? req.body.answers : [];
       let correct = 0;
       bank.forEach((item, i) => { if (Number(answers[i]) === item.answer) correct++; });
       const score = Math.round((correct / bank.length) * 100);
-      const level = score < 40 ? 'Beginner' : score <= 70 ? 'Intermediate' : 'Advanced';
+      const difficulty = score < 40 ? 'Beginner' : score <= 70 ? 'Intermediate' : 'Advanced';
       const row = await one('INSERT INTO assessments (user_id,subject,score,level,answers) VALUES ($1,$2,$3,$4,$5) RETURNING *',
-        [req.user.id, subject, score, level, JSON.stringify(answers)]);
-      await pool.query('UPDATE users SET level=COALESCE(level,$1) WHERE id=$2', [level, req.user.id]);
+        [req.user.id, subject, score, difficulty, JSON.stringify(answers)]);
+      if (levelInput) await pool.query("UPDATE users SET level=$1 WHERE id=$2", [levelInput, req.user.id]);
+      await pool.query('UPDATE users SET level=COALESCE(level,$1) WHERE id=$2', [difficulty, req.user.id]);
       await awardPoints(pool, req.user.id, 20, 'assessment');
+
+      // A completed placement quiz is sent straight to the admin as a report.
+      if (req.user.role === 'user' && req.body.forPlacement !== false) {
+        const who = await one('SELECT name,email FROM users WHERE id=$1', [req.user.id]);
+        const title = `Placement request: ${who?.name || 'Learner'} · ${subject} (${levelInput || 'Level not set'})`;
+        const description = `New learner completed the level assessment.\n\nLearner: ${who?.name || ''} (${who?.email || ''})\nSchool level: ${levelInput || 'Not set'}\nSubject: ${subject}\nScore: ${score}% (${correct}/${bank.length})\nSuggested difficulty: ${difficulty}\n\nPlease assign a tutor, then send the meeting time and price (prices are negotiable).`;
+        const report = await one(`INSERT INTO reports (user_id,title,description,status) VALUES ($1,$2,$3,'pending') RETURNING id`, [req.user.id, title, description]);
+        await notifyAdmins(req.user.id, 'New learner placement request', `${who?.name || 'A learner'} finished the ${subject} assessment (${score}%) and is waiting for a tutor assignment.`);
+        if (report) row.report_id = report.id;
+      }
       res.json(row);
     } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
   });
   app.get('/api/assessments/mine', authenticateToken, async (req, res) => {
     try { res.json(await q('SELECT * FROM assessments WHERE user_id=$1 ORDER BY created_at DESC', [req.user.id])); }
     catch { res.status(500).json({ error: 'Server error' }); }
+  });
+
+  // ── Admin-led tutor assignments (in-home, 1-on-1) ──────────────────────────
+  const ASSIGNMENT_SELECT = `SELECT ta.*,
+      tu.name AS tutor_name, tu.email AS tutor_email, tu.phone AS tutor_phone,
+      tu.subject AS tutor_subject, tu.avatar_url AS tutor_avatar, tu.user_id AS tutor_user_id,
+      lu.name AS learner_name, lu.email AS learner_email, lu.phone AS learner_phone
+    FROM tutor_assignments ta
+    JOIN tutors tu ON ta.tutor_id = tu.id
+    JOIN users lu ON ta.learner_user_id = lu.id`;
+
+  function formatMeeting(value) {
+    if (!value) return '';
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return String(value);
+    return d.toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' }) + ' UTC';
+  }
+
+  async function ensureAssignmentConversation(learnerUserId, tutorId) {
+    await pool.query(
+      `INSERT INTO conversations (student_user_id,tutor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING`,
+      [learnerUserId, tutorId]
+    ).catch(() => {});
+  }
+
+  async function scheduleAssignmentSession(assignment, learnerUser, tutor) {
+    if (!assignment.meeting_at) return null;
+    const when = assignment.meeting_at;
+    if (await hasSessionConflict(tutor.id, assignment._learner_id, when, assignment.duration || 60)) return null;
+    const session = await one(
+      `INSERT INTO sessions (tutor_id,learner_id,session_date,duration,subject,notes,status,student_user_id,tutor_user_id,session_type,price)
+       VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,'regular',$9) RETURNING *`,
+      [tutor.id, assignment._learner_id, when, assignment.duration || 60, assignment.subject,
+        'In-home lesson arranged by MENYA admin.', learnerUser.id, tutor.user_id || null, toNum(assignment.price)]
+    );
+    return session;
+  }
+
+  async function assignmentConfirmationMessage(a) {
+    const lines = [
+      `Your tutor has been assigned: ${a.tutor_name} (${a.tutor_subject}).`,
+      `Subject: ${a.subject}`,
+    ];
+    if (a.meeting_at) lines.push(`Meeting time: ${formatMeeting(a.meeting_at)}`);
+    if (a.duration) lines.push(`Lesson duration: ${a.duration} minutes`);
+    lines.push(`Price: ${a.currency || 'USD'} ${toNum(a.price).toFixed(2)}${a.negotiable ? ' (negotiable)' : ''}`);
+    lines.push('Lessons take place at your home, one-on-one.');
+    if (a.negotiable) lines.push('If the price does not work for you, open My Tutor in your dashboard to send a counter-offer.');
+    return lines.join('\n');
+  }
+
+  app.get('/api/tutor-assignments', authenticateToken, async (req, res) => {
+    try {
+      let rows;
+      if (req.user.role === 'admin') {
+        rows = await q(ASSIGNMENT_SELECT + ' ORDER BY ta.created_at DESC');
+      } else if (req.user.role === 'tutor') {
+        const t = await getTutorByUserId(req.user.id);
+        if (!t) return res.json([]);
+        rows = await q(ASSIGNMENT_SELECT + ' WHERE ta.tutor_id=$1 ORDER BY ta.created_at DESC', [t.id]);
+      } else if (req.user.role === 'parent') {
+        rows = await q(ASSIGNMENT_SELECT + ` WHERE ta.learner_user_id IN (SELECT child_user_id FROM parent_children WHERE parent_id=$1) ORDER BY ta.created_at DESC`, [req.user.id]);
+      } else {
+        rows = await q(ASSIGNMENT_SELECT + ' WHERE ta.learner_user_id=$1 ORDER BY ta.created_at DESC', [req.user.id]);
+      }
+      res.json(rows);
+    } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
+  });
+
+  app.get('/api/admin/placement-requests', authenticateToken, adminOnly, async (req, res) => {
+    try {
+      const rows = await q(`SELECT u.id AS learner_user_id, u.name AS learner_name, u.email AS learner_email,
+          u.phone AS learner_phone, u.level AS learner_level,
+          a.id AS assessment_id, a.subject, a.score, a.level AS difficulty, a.created_at AS assessed_at,
+          ta.id AS assignment_id, ta.status AS assignment_status, ta.tutor_id, tu.name AS tutor_name,
+          ta.meeting_at, ta.duration, ta.price, ta.currency, ta.negotiable,
+          ta.proposed_price, ta.learner_note, ta.admin_note
+        FROM users u
+        JOIN LATERAL (
+          SELECT * FROM assessments WHERE user_id=u.id ORDER BY created_at DESC LIMIT 1
+        ) a ON TRUE
+        LEFT JOIN LATERAL (
+          SELECT * FROM tutor_assignments WHERE learner_user_id=u.id ORDER BY created_at DESC LIMIT 1
+        ) ta ON TRUE
+        LEFT JOIN tutors tu ON ta.tutor_id=tu.id
+        WHERE u.role='user'
+        ORDER BY a.created_at DESC`);
+      res.json(rows);
+    } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
+  });
+
+  app.post('/api/admin/tutor-assignments', authenticateToken, adminOnly, async (req, res) => {
+    try {
+      const b = req.body;
+      const learnerUserId = Number(b.learner_user_id);
+      const tutorId = Number(b.tutor_id);
+      if (!learnerUserId || !tutorId) return res.status(400).json({ error: 'learner_user_id and tutor_id are required' });
+      const learnerUser = await one("SELECT * FROM users WHERE id=$1 AND role='user'", [learnerUserId]);
+      if (!learnerUser) return res.status(404).json({ error: 'Learner not found' });
+      const tutor = await one('SELECT * FROM tutors WHERE id=$1', [tutorId]);
+      if (!tutor) return res.status(404).json({ error: 'Tutor not found' });
+      const subject = String(b.subject || tutor.subject || 'General').slice(0, 150);
+      const level = normalizeLevel(b.level) || normalizeLevel(learnerUser.level);
+      const meetingAt = b.meeting_at ? new Date(b.meeting_at) : null;
+      if (meetingAt && Number.isNaN(meetingAt.getTime())) return res.status(400).json({ error: 'Invalid meeting time' });
+      const negotiable = b.negotiable !== false;
+
+      // A learner has at most one active assignment at a time.
+      await pool.query("UPDATE tutor_assignments SET status='cancelled', updated_at=NOW() WHERE learner_user_id=$1 AND status IN ('pending','negotiating','confirmed')", [learnerUserId]);
+
+      const row = await one(
+        `INSERT INTO tutor_assignments (learner_user_id,tutor_id,admin_id,subject,level,status,meeting_at,duration,price,currency,negotiable,admin_note,updated_at)
+         VALUES ($1,$2,$3,$4,$5,'confirmed',$6,$7,$8,$9,$10,$11,NOW()) RETURNING *`,
+        [learnerUserId, tutorId, req.user.id, subject, level, meetingAt, toNum(b.duration, 60), toNum(b.price), b.currency || 'USD', negotiable, b.admin_note || '']
+      );
+
+      const learner = await getOrCreateLearnerForUser(learnerUser);
+      row._learner_id = learner.id;
+      const session = await scheduleAssignmentSession(row, learnerUser, tutor).catch(() => null);
+      await ensureAssignmentConversation(learnerUserId, tutorId);
+
+      const enriched = await one(ASSIGNMENT_SELECT + ' WHERE ta.id=$1', [row.id]);
+      const message = await assignmentConfirmationMessage(enriched);
+      await notifyUser(req.user.id, learnerUserId, `Tutor assigned: ${tutor.name}`, message);
+      await notifyUser(req.user.id, tutor.user_id, `New learner assigned: ${learnerUser.name}`,
+        `MENYA has assigned ${learnerUser.name} (${subject}, ${level || 'level not set'}).\nMeeting time: ${formatMeeting(meetingAt) || 'to be confirmed'}\nPrice: ${b.currency || 'USD'} ${toNum(b.price).toFixed(2)}${negotiable ? ' (negotiable)' : ''}\nLessons are in-home, one-on-one.`);
+      await pushToUser(learnerUserId, 'Tutor assigned', `${tutor.name} will teach you ${subject}.`).catch(() => {});
+      if (tutor.user_id) await pushToUser(tutor.user_id, 'New learner', `${learnerUser.name} was assigned to you.`).catch(() => {});
+      if (row.id) await pool.query("UPDATE reports SET status='resolved' WHERE user_id=$1 AND status='pending'", [learnerUserId]).catch(() => {});
+      await pool.query("UPDATE learner_intakes SET status='assigned' WHERE user_id=$1 AND id=(SELECT id FROM learner_intakes WHERE user_id=$1 ORDER BY created_at DESC LIMIT 1)", [learnerUserId]).catch(() => {});
+
+      res.json({ ...enriched, session_id: session?.id || null });
+    } catch (err) { console.error('assign tutor error', err); res.status(500).json({ error: 'Server error' }); }
+  });
+
+  app.put('/api/admin/tutor-assignments/:id', authenticateToken, adminOnly, async (req, res) => {
+    try {
+      const b = req.body;
+      const existing = await one('SELECT * FROM tutor_assignments WHERE id=$1', [req.params.id]);
+      if (!existing) return res.status(404).json({ error: 'Assignment not found' });
+      const meetingAt = b.meeting_at ? new Date(b.meeting_at) : null;
+      if (meetingAt && Number.isNaN(meetingAt.getTime())) return res.status(400).json({ error: 'Invalid meeting time' });
+      await pool.query(
+        `UPDATE tutor_assignments SET
+          subject=COALESCE($1,subject), level=COALESCE($2,level), status=COALESCE($3,status),
+          meeting_at=COALESCE($4,meeting_at), duration=COALESCE($5,duration), price=COALESCE($6,price),
+          currency=COALESCE($7,currency), negotiable=COALESCE($8,negotiable), admin_note=COALESCE($9,admin_note),
+          updated_at=NOW() WHERE id=$10`,
+        [b.subject, normalizeLevel(b.level), b.status, meetingAt, b.duration != null ? toNum(b.duration) : null,
+          b.price != null ? toNum(b.price) : null, b.currency, typeof b.negotiable === 'boolean' ? b.negotiable : null,
+          b.admin_note, existing.id]
+      );
+      const updated = await one(ASSIGNMENT_SELECT + ' WHERE ta.id=$1', [existing.id]);
+
+      // Keep the scheduled in-home lesson and the learner/tutor chat in sync
+      // whenever the admin confirms a new time or price.
+      if (updated.status !== 'cancelled') {
+        try {
+          const learnerUser = await one('SELECT * FROM users WHERE id=$1', [updated.learner_user_id]);
+          const tutor = await one('SELECT * FROM tutors WHERE id=$1', [updated.tutor_id]);
+          if (learnerUser && tutor) {
+            const learner = await getOrCreateLearnerForUser(learnerUser);
+            await ensureAssignmentConversation(updated.learner_user_id, updated.tutor_id);
+            if (updated.meeting_at) {
+              const session = await one(
+                `SELECT * FROM sessions WHERE student_user_id=$1 AND tutor_id=$2 AND status='scheduled'
+                 ORDER BY session_date DESC LIMIT 1`,
+                [updated.learner_user_id, updated.tutor_id]
+              );
+              if (session) {
+                await pool.query(
+                  `UPDATE sessions SET session_date=$1, duration=$2, subject=$3, price=$4 WHERE id=$5`,
+                  [updated.meeting_at, updated.duration || 60, updated.subject, toNum(updated.price), session.id]
+                );
+              } else if (!(await hasSessionConflict(tutor.id, learner.id, updated.meeting_at, updated.duration || 60))) {
+                await pool.query(
+                  `INSERT INTO sessions (tutor_id,learner_id,session_date,duration,subject,notes,status,student_user_id,tutor_user_id,session_type,price)
+                   VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,'regular',$9)`,
+                  [tutor.id, learner.id, updated.meeting_at, updated.duration || 60, updated.subject,
+                    'In-home lesson arranged by MENYA admin.', updated.learner_user_id, tutor.user_id || null, toNum(updated.price)]
+                );
+              }
+            }
+          }
+        } catch (syncErr) { console.error('assignment sync error', syncErr.message); }
+      }
+
+      if (b.status === 'confirmed' || b.notify) {
+        const message = await assignmentConfirmationMessage(updated);
+        await notifyUser(req.user.id, existing.learner_user_id, `Updated tutor plan: ${updated.tutor_name}`, message);
+        if (updated.tutor_user_id) await notifyUser(req.user.id, updated.tutor_user_id, 'Assignment updated', message);
+      }
+      res.json(updated);
+    } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
+  });
+
+  app.post('/api/tutor-assignments/:id/negotiate', authenticateToken, async (req, res) => {
+    try {
+      const a = await one(ASSIGNMENT_SELECT + ' WHERE ta.id=$1', [req.params.id]);
+      if (!a) return res.status(404).json({ error: 'Assignment not found' });
+      if (String(a.learner_user_id) !== String(req.user.id) && req.user.role !== 'admin') return res.status(403).json({ error: 'Not authorized' });
+      if (!a.negotiable && req.user.role !== 'admin') return res.status(400).json({ error: 'This price is fixed' });
+      const proposed = req.body.proposed_price != null ? toNum(req.body.proposed_price) : null;
+      await pool.query(
+        "UPDATE tutor_assignments SET status='negotiating', proposed_price=COALESCE($1,proposed_price), learner_note=COALESCE($2,learner_note), updated_at=NOW() WHERE id=$3",
+        [proposed, String(req.body.note || '').slice(0, 1000) || null, a.id]
+      );
+      await notifyAdmins(req.user.id, 'Price negotiation request', `${a.learner_name} proposed ${a.currency || 'USD'} ${proposed != null ? toNum(proposed).toFixed(2) : '(no amount)'} for ${a.subject} with ${a.tutor_name}.${req.body.note ? `\nNote: ${req.body.note}` : ''}`);
+      res.json({ success: true });
+    } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
   });
 
   // ── Parent / guardian accounts ─────────────────────────────────────────────

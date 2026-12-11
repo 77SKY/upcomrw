@@ -5,6 +5,16 @@ const bcrypt = require('bcryptjs');
 const parseJSON = (v, fallback = []) => { try { return typeof v === 'string' ? (JSON.parse(v || 'null') ?? fallback) : (v ?? fallback); } catch { return fallback; } };
 const toNum = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
 async function getTutorByUserId(userId) { const { rows } = await pool.query('SELECT * FROM tutors WHERE user_id=$1 LIMIT 1', [userId]); return rows[0] || null; }
+async function deleteLinkedUserIfOrphaned(client, { userId, email }) {
+  const params = [];
+  let match;
+  if (userId) { params.push(userId); match = `u.id=$${params.length}`; }
+  else if (email) { params.push(email); match = `lower(u.email)=lower($${params.length})`; }
+  else return;
+  await client.query(`DELETE FROM users u WHERE ${match} AND u.role IN ('user','tutor')
+    AND NOT EXISTS (SELECT 1 FROM tutors t WHERE t.user_id=u.id)
+    AND NOT EXISTS (SELECT 1 FROM learners l WHERE l.user_id=u.id)`, params);
+}
 async function getOrCreateLearnerForUser(user) { let { rows } = await pool.query('SELECT * FROM learners WHERE user_id=$1 LIMIT 1', [user.id]); if (rows[0]) return rows[0]; const ins = await pool.query('INSERT INTO learners (name,email,phone,grade,subject_interest,status,user_id,goals,timezone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *', [user.name, user.email, user.phone || '', '', '', 'active', user.id, user.goals || '', user.timezone || 'UTC']); return ins.rows[0]; }
 async function getConversationForUser(conversationId, user) {
   const { rows } = await pool.query('SELECT * FROM conversations WHERE id=$1', [conversationId]);
@@ -24,6 +34,14 @@ async function getSupportTutor() {
   if (existing) return existing;
   const { rows } = await pool.query("INSERT INTO tutors (name,email,subject,experience,bio,status) VALUES ($1,$2,$3,0,$4,'inactive') ON CONFLICT (email) DO UPDATE SET name=EXCLUDED.name RETURNING *", ['MENYA Support', 'support@menya.local', 'Support', 'Official MENYA support team']);
   return rows[0];
+}
+async function learnerLinkedToTutor(learnerUserId, tutorId) {
+  const { rows } = await pool.query(`SELECT 1 WHERE
+    EXISTS (SELECT 1 FROM tutor_assignments WHERE learner_user_id=$1 AND tutor_id=$2 AND status IN ('pending','negotiating','confirmed'))
+    OR EXISTS (SELECT 1 FROM subscriptions WHERE student_user_id=$1 AND tutor_id=$2 AND status='active')
+    OR EXISTS (SELECT 1 FROM sessions se JOIN learners l ON se.learner_id=l.id WHERE l.user_id=$1 AND se.tutor_id=$2)
+    LIMIT 1`, [learnerUserId, tutorId]);
+  return rows.length > 0;
 }
 async function getTutorRelatedLearners(tutorId) {
   const { rows } = await pool.query(`SELECT DISTINCT l.* FROM learners l
@@ -52,7 +70,6 @@ const { Pool } = require('pg');
 const crypto = require('crypto');
 const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
-const nodemailer = require('nodemailer');
 const extended = require('./extended');
 const menya = require('./menya');
 
@@ -80,6 +97,10 @@ const poolConfig = dbUrl
     };
 
 const pool = new Pool(poolConfig);
+
+pool.on('error', (err) => {
+  console.error('Unexpected PostgreSQL pool error:', err.message);
+});
 
 const normalizeUrl = (s) => {
   let v = String(s || '').trim().replace(/\/$/, '');
@@ -113,24 +134,29 @@ const messageLimiter = rateLimit({ windowMs: 60 * 1000, max: 90, standardHeaders
 app.use(['/api/auth/login', '/api/auth/register', '/api/auth/forgot-password', '/api/auth/reset-password'], authLimiter);
 
 const APP_URL = normalizeUrl((process.env.APP_URL || process.env.FRONTEND_URL || 'http://127.0.0.1:5173').split(',')[0]) || 'http://127.0.0.1:5173';
-const smtpConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS);
-const transporter = smtpConfigured ? nodemailer.createTransport({
-  host: process.env.SMTP_HOST,
-  port: Number(process.env.SMTP_PORT || 587),
-  secure: String(process.env.SMTP_SECURE) === 'true',
-  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
-}) : null;
+const resendApiKey = process.env.RESEND_API_KEY;
+const resendConfigured = Boolean(resendApiKey);
+const MAIL_FROM = process.env.MAIL_FROM || 'MENYA <onboarding@resend.dev>';
 
 async function sendMail(to, subject, text) {
-  if (!transporter) {
+  if (!resendConfigured) {
     console.log(`[mail:dev] to=${to} | ${subject}\n${text}`);
     return false;
   }
   try {
-    await transporter.sendMail({ from: process.env.MAIL_FROM || 'MENYA <no-reply@menya.local>', to, subject, text });
+    const resp = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${resendApiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: MAIL_FROM, to: [to], subject, text })
+    });
+    if (!resp.ok) {
+      const detail = await resp.text().catch(() => '');
+      console.error('Email send failed (Resend):', resp.status, detail);
+      return false;
+    }
     return true;
   } catch (err) {
-    console.error('Email send failed:', err.message);
+    console.error('Email send failed (Resend):', err.message);
     return false;
   }
 }
@@ -307,7 +333,7 @@ function tutorOrAdminOnly(req, res, next) {
 
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { name, email, password, role, phone, timezone, bio, goals, subject, headline, national_id, degree, avatar_url, photo } = req.body;
+    const { name, email, password, role, phone, timezone, bio, goals, subject, headline, national_id, degree, avatar_url, photo, level, grade } = req.body;
     if (!name || !email || !password) return res.status(400).json({ error: 'All fields are required' });
     if (!isEmail(email)) return res.status(400).json({ error: 'Please provide a valid email address' });
     if (String(password).length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters' });
@@ -315,9 +341,12 @@ app.post('/api/auth/register', async (req, res) => {
     const { rows: existing } = await pool.query('SELECT id FROM users WHERE email = $1', [email]);
     if (existing.length > 0) return res.status(400).json({ error: 'Email already registered' });
     const hashed = bcrypt.hashSync(password, 10);
+    const normLevel = ['primary', 'secondary'].includes(String(level || '').toLowerCase())
+      ? String(level).toLowerCase().replace(/^./, (c) => c.toUpperCase())
+      : null;
     const { rows: result } = await pool.query(
-      'INSERT INTO users (name, email, password, role, phone, timezone, bio, goals, email_verified) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,FALSE) RETURNING id',
-      [name, email, hashed, userRole, phone || '', timezone || 'UTC', bio || '', goals || '']
+      'INSERT INTO users (name, email, password, role, phone, timezone, bio, goals, email_verified, level) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,FALSE,$9) RETURNING id',
+      [name, email, hashed, userRole, phone || '', timezone || 'UTC', bio || '', goals || '', normLevel]
     );
     if (userRole === 'tutor') {
       await pool.query(
@@ -337,7 +366,7 @@ app.post('/api/auth/register', async (req, res) => {
         [name, email, phone || '', subject || 'General', 0, bio || '', result[0].id, 'active', headline || '', national_id || '', degree || '', avatar_url || photo || '']
       );
     } else if (userRole === 'user') {
-      await pool.query('INSERT INTO learners (name,email,phone,grade,subject_interest,status,user_id,goals,timezone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (email) DO UPDATE SET user_id=EXCLUDED.user_id', [name, email, phone || '', '', '', 'active', result[0].id, goals || '', timezone || 'UTC']);
+      await pool.query("INSERT INTO learners (name,email,phone,grade,subject_interest,status,user_id,goals,timezone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT (email) DO UPDATE SET user_id=EXCLUDED.user_id, grade=COALESCE(NULLIF(EXCLUDED.grade,''),learners.grade)", [name, email, phone || '', grade || '', '', 'active', result[0].id, goals || '', timezone || 'UTC']);
     }
     let devVerifyUrl;
     let verificationSent = false;
@@ -353,7 +382,7 @@ app.post('/api/auth/register', async (req, res) => {
       console.error('Verification setup failed:', verifyErr.message);
     }
     const token = jwt.sign({ id: result[0].id, name, email, role: userRole }, JWT_SECRET, { expiresIn: '7d' });
-    res.json({ token, user: { id: result[0].id, name, email, role: userRole, email_verified: false, phone: phone || '', timezone: timezone || 'UTC' }, verificationSent, ...(devVerifyUrl ? { devVerifyUrl } : {}) });
+    res.json({ token, user: { id: result[0].id, name, email, role: userRole, email_verified: false, phone: phone || '', timezone: timezone || 'UTC', level: normLevel }, verificationSent, ...(devVerifyUrl ? { devVerifyUrl } : {}) });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -376,7 +405,7 @@ app.post('/api/auth/login', async (req, res) => {
     }
 
     const token = jwt.sign({ id: user.id, name: user.name, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
-    res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role, email_verified: user.email_verified } });
+    res.json({ token, user: { id: user.id, name: user.name, email: user.email, role: user.role, email_verified: user.email_verified, level: user.level || null } });
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: 'Server error' });
@@ -424,7 +453,16 @@ app.post('/api/auth/verify-email', async (req, res) => {
     if (!record) return res.status(400).json({ error: 'This verification link is invalid or has expired' });
     await pool.query('UPDATE users SET email_verified=TRUE WHERE id=$1', [record.user_id]);
     await pool.query('UPDATE email_verifications SET used=TRUE WHERE id=$1', [record.id]);
-    res.json({ success: true });
+    const { rows: users } = await pool.query('SELECT id, name, email, role, status, email_verified, phone, timezone FROM users WHERE id=$1', [record.user_id]);
+    const user = users[0];
+    if (!user) return res.status(404).json({ error: 'User not found' });
+    if (user.status === 'inactive') return res.json({ success: true });
+    const sessionToken = jwt.sign({ id: user.id, name: user.name, email: user.email, role: user.role }, JWT_SECRET, { expiresIn: '7d' });
+    res.json({
+      success: true,
+      token: sessionToken,
+      user: { id: user.id, name: user.name, email: user.email, role: user.role, email_verified: user.email_verified, phone: user.phone, timezone: user.timezone }
+    });
   } catch (err) { console.error(err); res.status(500).json({ error: 'Server error' }); }
 });
 
@@ -766,9 +804,9 @@ app.get('/api/tutors', authenticateToken, async (req, res) => {
   try {
     let result;
     if (req.user.role === 'admin') {
-      result = await pool.query('SELECT * FROM tutors ORDER BY created_at DESC');
+      result = await pool.query("SELECT * FROM tutors WHERE email <> 'support@menya.local' ORDER BY created_at DESC");
     } else {
-      result = await pool.query("SELECT * FROM tutors WHERE status = 'active' ORDER BY created_at DESC");
+      result = await pool.query("SELECT * FROM tutors WHERE status = 'active' AND email <> 'support@menya.local' ORDER BY created_at DESC");
     }
     res.json(result.rows);
   } catch (err) {
@@ -802,12 +840,23 @@ app.put('/api/tutors/:id', authenticateToken, adminOnly, async (req, res) => {
 });
 
 app.delete('/api/tutors/:id', authenticateToken, superAdminOnly, async (req, res) => {
+  const client = await pool.connect();
   try {
-    await pool.query('DELETE FROM tutors WHERE id = $1', [req.params.id]);
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT id, user_id, email FROM tutors WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Tutor not found' });
+    }
+    await client.query('DELETE FROM tutors WHERE id = $1', [req.params.id]);
+    await deleteLinkedUserIfOrphaned(client, { userId: rows[0].user_id, email: rows[0].email });
+    await client.query('COMMIT');
     res.json({ success: true });
   } catch (err) {
+    try { await client.query('ROLLBACK'); } catch {}
+    console.error(err);
     res.status(500).json({ error: 'Server error' });
-  }
+  } finally { client.release(); }
 });
 
 // ── Learners ─────────────────────────────────────
@@ -886,12 +935,23 @@ app.put('/api/learners/:id', authenticateToken, adminOnly, async (req, res) => {
 });
 
 app.delete('/api/learners/:id', authenticateToken, superAdminOnly, async (req, res) => {
+  const client = await pool.connect();
   try {
-    await pool.query('DELETE FROM learners WHERE id = $1', [req.params.id]);
+    await client.query('BEGIN');
+    const { rows } = await client.query('SELECT id, user_id, email FROM learners WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!rows[0]) {
+      await client.query('ROLLBACK');
+      return res.status(404).json({ error: 'Learner not found' });
+    }
+    await client.query('DELETE FROM learners WHERE id = $1', [req.params.id]);
+    await deleteLinkedUserIfOrphaned(client, { userId: rows[0].user_id, email: rows[0].email });
+    await client.query('COMMIT');
     res.json({ success: true });
   } catch (err) {
+    try { await client.query('ROLLBACK'); } catch {}
+    console.error(err);
     res.status(500).json({ error: 'Server error' });
-  }
+  } finally { client.release(); }
 });
 
 // ── Sessions ─────────────────────────────────────
@@ -1061,11 +1121,11 @@ app.put('/api/tutors/:id/availability', authenticateToken, async (req, res) => {
 app.get('/api/favorites', authenticateToken, async (req, res) => { try { const { rows } = await pool.query('SELECT t.* FROM favorite_tutors f JOIN tutors t ON f.tutor_id=t.id WHERE f.user_id=$1 ORDER BY f.created_at DESC', [req.user.id]); res.json(rows.map(r => ({ ...r, languages: parseJSON(r.languages, []), specialties: parseJSON(r.specialties, []) }))); } catch (e) { res.status(500).json({ error: 'Server error' }); } });
 app.post('/api/favorites/:tutorId', authenticateToken, async (req, res) => { try { await pool.query('INSERT INTO favorite_tutors (user_id,tutor_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [req.user.id, req.params.tutorId]); res.json({ success: true }); } catch (e) { res.status(500).json({ error: 'Server error' }); } });
 app.delete('/api/favorites/:tutorId', authenticateToken, async (req, res) => { try { await pool.query('DELETE FROM favorite_tutors WHERE user_id=$1 AND tutor_id=$2', [req.user.id, req.params.tutorId]); res.json({ success: true }); } catch (e) { res.status(500).json({ error: 'Server error' }); } });
-app.post('/api/subscriptions', authenticateToken, async (req, res) => { try { const { tutor_id, lessons_per_cycle = 4, lesson_duration = 50, plan_name = 'Custom' } = req.body; const tutor = (await pool.query("SELECT * FROM tutors WHERE id=$1 AND status='active'", [tutor_id])).rows[0]; if (!tutor) return res.status(404).json({ error: 'Tutor not found' }); const amount = toNum(tutor.hourly_rate) * (toNum(lesson_duration) / 60) * toNum(lessons_per_cycle); const nextRenewal = new Date(Date.now() + 28 * 24 * 3600 * 1000); const { rows } = await pool.query(`INSERT INTO subscriptions (student_user_id,tutor_id,plan_name,lessons_per_cycle,lesson_duration,cycle_days,price_per_lesson,currency,status,next_renewal_at,lessons_remaining) VALUES ($1,$2,$3,$4,$5,28,$6,$7,'active',$8,$9) RETURNING *`, [req.user.id, tutor.id, plan_name, toNum(lessons_per_cycle), toNum(lesson_duration), toNum(tutor.hourly_rate), tutor.currency || 'USD', nextRenewal, toNum(lessons_per_cycle)]); await pool.query('INSERT INTO payments (user_id,subscription_id,amount,currency,status,provider,reference) VALUES ($1,$2,$3,$4,$5,$6,$7)', [req.user.id, rows[0].id, amount, tutor.currency || 'USD', 'paid', 'manual', 'sub-' + rows[0].id]); res.json(rows[0]); } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); } });
+app.post('/api/subscriptions', authenticateToken, async (req, res) => { try { const { tutor_id, lessons_per_cycle = 4, lesson_duration = 50, plan_name = 'Custom' } = req.body; const tutor = (await pool.query("SELECT * FROM tutors WHERE id=$1 AND status='active'", [tutor_id])).rows[0]; if (!tutor) return res.status(404).json({ error: 'Tutor not found' }); if (req.user.role !== 'admin' && !(await learnerLinkedToTutor(req.user.id, tutor.id))) return res.status(403).json({ error: 'A MENYA admin must assign this tutor to you first.' }); const amount = toNum(tutor.hourly_rate) * (toNum(lesson_duration) / 60) * toNum(lessons_per_cycle); const nextRenewal = new Date(Date.now() + 28 * 24 * 3600 * 1000); const { rows } = await pool.query(`INSERT INTO subscriptions (student_user_id,tutor_id,plan_name,lessons_per_cycle,lesson_duration,cycle_days,price_per_lesson,currency,status,next_renewal_at,lessons_remaining) VALUES ($1,$2,$3,$4,$5,28,$6,$7,'active',$8,$9) RETURNING *`, [req.user.id, tutor.id, plan_name, toNum(lessons_per_cycle), toNum(lesson_duration), toNum(tutor.hourly_rate), tutor.currency || 'USD', nextRenewal, toNum(lessons_per_cycle)]); await pool.query('INSERT INTO payments (user_id,subscription_id,amount,currency,status,provider,reference) VALUES ($1,$2,$3,$4,$5,$6,$7)', [req.user.id, rows[0].id, amount, tutor.currency || 'USD', 'paid', 'manual', 'sub-' + rows[0].id]); res.json(rows[0]); } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); } });
 app.get('/api/subscriptions', authenticateToken, async (req, res) => { try { const q = req.user.role === 'admin' ? 'SELECT s.*, t.name AS tutor_name, u.name AS student_name FROM subscriptions s JOIN tutors t ON s.tutor_id=t.id JOIN users u ON s.student_user_id=u.id ORDER BY s.created_at DESC' : 'SELECT s.*, t.name AS tutor_name, t.subject FROM subscriptions s JOIN tutors t ON s.tutor_id=t.id WHERE s.student_user_id=$1 ORDER BY s.created_at DESC'; const { rows } = await pool.query(q, req.user.role === 'admin' ? [] : [req.user.id]); res.json(rows); } catch (e) { res.status(500).json({ error: 'Server error' }); } });
 app.put('/api/subscriptions/:id', authenticateToken, async (req, res) => { try { const sub = (await pool.query('SELECT * FROM subscriptions WHERE id=$1', [req.params.id])).rows[0]; if (!sub) return res.status(404).json({ error: 'Subscription not found' }); if (req.user.role !== 'admin' && sub.student_user_id !== req.user.id) return res.status(403).json({ error: 'Not authorized' }); const b = req.body; await pool.query('UPDATE subscriptions SET status=COALESCE($1,status), lessons_per_cycle=COALESCE($2,lessons_per_cycle), lesson_duration=COALESCE($3,lesson_duration), pause_until=COALESCE($4,pause_until), next_renewal_at=COALESCE($5,next_renewal_at), updated_at=NOW() WHERE id=$6', [b.status, b.lessons_per_cycle, b.lesson_duration, b.pause_until, b.next_renewal_at, sub.id]); res.json({ success: true }); } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); } });
-app.post('/api/bookings/trial', authenticateToken, async (req, res) => { try { const { tutor_id, session_date, duration = 25, subject } = req.body; const tutor = (await pool.query("SELECT * FROM tutors WHERE id=$1 AND status='active'", [tutor_id])).rows[0]; if (!tutor) return res.status(404).json({ error: 'Tutor not found' }); const learner = await getOrCreateLearnerForUser(req.user); if (await hasSessionConflict(tutor.id, learner.id, session_date, toNum(duration, 25))) return res.status(409).json({ error: 'This time slot is already booked' }); const { rows } = await pool.query(`INSERT INTO sessions (tutor_id,learner_id,session_date,duration,subject,notes,status,student_user_id,tutor_user_id,session_type,price) VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,'trial',$9) RETURNING *`, [tutor.id, learner.id, session_date, toNum(duration, 25), subject || tutor.subject, 'Trial lesson', req.user.id, tutor.user_id || null, toNum(tutor.trial_price)]); await pool.query('INSERT INTO payments (user_id,session_id,amount,currency,status,provider,reference) VALUES ($1,$2,$3,$4,$5,$6,$7)', [req.user.id, rows[0].id, toNum(tutor.trial_price), tutor.currency || 'USD', 'paid', 'manual', 'trial-' + rows[0].id]); res.json(rows[0]); } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); } });
-app.post('/api/bookings', authenticateToken, async (req, res) => { try { const { tutor_id, session_date, duration = 50, subject, subscription_id, notes } = req.body; const tutor = (await pool.query("SELECT * FROM tutors WHERE id=$1 AND status='active'", [tutor_id])).rows[0]; if (!tutor) return res.status(404).json({ error: 'Tutor not found' }); const learner = await getOrCreateLearnerForUser(req.user); if (await hasSessionConflict(tutor.id, learner.id, session_date, toNum(duration, 50))) return res.status(409).json({ error: 'This time slot is already booked' }); let sub = null; if (subscription_id) { sub = (await pool.query('SELECT * FROM subscriptions WHERE id=$1 AND student_user_id=$2', [subscription_id, req.user.id])).rows[0]; if (!sub) return res.status(400).json({ error: 'Invalid subscription' }); } const cost = toNum(duration) / 50; if (sub && toNum(sub.lessons_remaining) < cost) return res.status(400).json({ error: 'Not enough lesson balance' }); const { rows } = await pool.query(`INSERT INTO sessions (tutor_id,learner_id,session_date,duration,subject,notes,status,student_user_id,tutor_user_id,subscription_id,session_type,price) VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,$9,'regular',$10) RETURNING *`, [tutor.id, learner.id, session_date, toNum(duration, 50), subject || tutor.subject, notes || '', req.user.id, tutor.user_id || null, sub ? sub.id : null, toNum(tutor.hourly_rate) * (toNum(duration) / 60)]); if (sub) await pool.query('UPDATE subscriptions SET lessons_remaining=lessons_remaining-$1, updated_at=NOW() WHERE id=$2', [cost, sub.id]); res.json(rows[0]); } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); } });
+app.post('/api/bookings/trial', authenticateToken, async (req, res) => { try { const { tutor_id, session_date, duration = 25, subject } = req.body; const tutor = (await pool.query("SELECT * FROM tutors WHERE id=$1 AND status='active'", [tutor_id])).rows[0]; if (!tutor) return res.status(404).json({ error: 'Tutor not found' }); if (req.user.role !== 'admin' && !(await learnerLinkedToTutor(req.user.id, tutor.id))) return res.status(403).json({ error: 'A MENYA admin must assign this tutor to you first.' }); const learner = await getOrCreateLearnerForUser(req.user); if (await hasSessionConflict(tutor.id, learner.id, session_date, toNum(duration, 25))) return res.status(409).json({ error: 'This time slot is already booked' }); const { rows } = await pool.query(`INSERT INTO sessions (tutor_id,learner_id,session_date,duration,subject,notes,status,student_user_id,tutor_user_id,session_type,price) VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,'trial',$9) RETURNING *`, [tutor.id, learner.id, session_date, toNum(duration, 25), subject || tutor.subject, 'Trial lesson', req.user.id, tutor.user_id || null, toNum(tutor.trial_price)]); await pool.query('INSERT INTO payments (user_id,session_id,amount,currency,status,provider,reference) VALUES ($1,$2,$3,$4,$5,$6,$7)', [req.user.id, rows[0].id, toNum(tutor.trial_price), tutor.currency || 'USD', 'paid', 'manual', 'trial-' + rows[0].id]); res.json(rows[0]); } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); } });
+app.post('/api/bookings', authenticateToken, async (req, res) => { try { const { tutor_id, session_date, duration = 50, subject, subscription_id, notes } = req.body; const tutor = (await pool.query("SELECT * FROM tutors WHERE id=$1 AND status='active'", [tutor_id])).rows[0]; if (!tutor) return res.status(404).json({ error: 'Tutor not found' }); if (req.user.role !== 'admin' && !(await learnerLinkedToTutor(req.user.id, tutor.id))) return res.status(403).json({ error: 'A MENYA admin must assign this tutor to you first.' }); const learner = await getOrCreateLearnerForUser(req.user); if (await hasSessionConflict(tutor.id, learner.id, session_date, toNum(duration, 50))) return res.status(409).json({ error: 'This time slot is already booked' }); let sub = null; if (subscription_id) { sub = (await pool.query('SELECT * FROM subscriptions WHERE id=$1 AND student_user_id=$2', [subscription_id, req.user.id])).rows[0]; if (!sub) return res.status(400).json({ error: 'Invalid subscription' }); } const cost = toNum(duration) / 50; if (sub && toNum(sub.lessons_remaining) < cost) return res.status(400).json({ error: 'Not enough lesson balance' }); const { rows } = await pool.query(`INSERT INTO sessions (tutor_id,learner_id,session_date,duration,subject,notes,status,student_user_id,tutor_user_id,subscription_id,session_type,price) VALUES ($1,$2,$3,$4,$5,$6,'scheduled',$7,$8,$9,'regular',$10) RETURNING *`, [tutor.id, learner.id, session_date, toNum(duration, 50), subject || tutor.subject, notes || '', req.user.id, tutor.user_id || null, sub ? sub.id : null, toNum(tutor.hourly_rate) * (toNum(duration) / 60)]); if (sub) await pool.query('UPDATE subscriptions SET lessons_remaining=lessons_remaining-$1, updated_at=NOW() WHERE id=$2', [cost, sub.id]); res.json(rows[0]); } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); } });
 app.post('/api/tutors/:id/reviews', authenticateToken, async (req, res) => {
   try {
     if (req.user.role === 'tutor') return res.status(403).json({ error: 'Tutors cannot rate other tutors' });
@@ -1152,7 +1212,13 @@ app.get('/api/chat/contacts', authenticateToken, async (req, res) => {
       const all = await pool.query("SELECT id, user_id, name, email, subject FROM tutors WHERE status='active' ORDER BY name ASC");
       return res.json(all.rows.map(t => ({ id: t.id, tutor_id: t.id, user_id: t.user_id, name: t.name, email: t.email, subject: t.subject, role: 'tutor', child_user_id: child.child_user_id })));
     }
-    const { rows } = await pool.query("SELECT id, user_id, name, email, subject FROM tutors WHERE status='active' ORDER BY name ASC");
+    // Learners may only message the tutor that MENYA admin assigned to them.
+    const { rows } = await pool.query(`SELECT DISTINCT t.id, t.user_id, t.name, t.email, t.subject FROM tutors t
+      WHERE t.status='active' AND (
+        EXISTS (SELECT 1 FROM tutor_assignments ta WHERE ta.learner_user_id=$1 AND ta.tutor_id=t.id AND ta.status IN ('pending','negotiating','confirmed'))
+        OR EXISTS (SELECT 1 FROM subscriptions s WHERE s.student_user_id=$1 AND s.tutor_id=t.id AND s.status='active')
+        OR EXISTS (SELECT 1 FROM sessions se JOIN learners l ON se.learner_id=l.id WHERE l.user_id=$1 AND se.tutor_id=t.id)
+      ) ORDER BY t.name ASC`, [req.user.id]);
     res.json(rows.map(t => ({ id: t.id, tutor_id: t.id, user_id: t.user_id, name: t.name, email: t.email, subject: t.subject, role: 'tutor' })));
   } catch (e) { console.error(e); res.status(500).json({ error: 'Server error' }); }
 });
@@ -1173,9 +1239,11 @@ app.post('/api/conversations', authenticateToken, async (req, res) => {
         }
         const link = await pool.query('SELECT 1 FROM parent_children WHERE parent_id=$1 AND child_user_id=$2', [req.user.id, childId]);
         if (link.rows.length === 0) return res.status(403).json({ error: 'Not authorized for this child' });
+        if (!(await learnerLinkedToTutor(childId, tutor.id))) return res.status(403).json({ error: 'MENYA admin must assign this tutor to your child first.' });
         studentUserId = childId;
         parentUserId = req.user.id;
       } else {
+        if (!(await learnerLinkedToTutor(req.user.id, tutor.id))) return res.status(403).json({ error: 'A tutor must be assigned to you by MENYA before you can message them.' });
         studentUserId = req.user.id;
       }
     } else if (req.body.learner_user_id) {
@@ -1245,6 +1313,12 @@ app.post('/api/conversations/:id/messages', authenticateToken, messageLimiter, a
     if (body.length > 2000) return res.status(400).json({ error: 'Message is too long (max 2000 characters)' });
     const conv = await getConversationForUser(req.params.id, req.user);
     if (!conv) return res.status(404).json({ error: 'Conversation not found' });
+    if (req.user.role === 'user' || req.user.role === 'parent') {
+      const supportTutor = (await pool.query("SELECT id FROM tutors WHERE email='support@menya.local' LIMIT 1")).rows[0];
+      const isSupportChat = supportTutor && String(supportTutor.id) === String(conv.tutor_id);
+      const linked = isSupportChat || await learnerLinkedToTutor(conv.student_user_id, conv.tutor_id);
+      if (!linked) return res.status(403).json({ error: 'Messaging is locked until a MENYA admin connects you with this tutor.' });
+    }
     const { rows } = await pool.query('INSERT INTO messages (conversation_id,sender_user_id,body) VALUES ($1,$2,$3) RETURNING *', [conv.id, req.user.id, body]);
     await pool.query('UPDATE conversations SET last_message_at=NOW() WHERE id=$1', [conv.id]);
     res.json(rows[0]);
@@ -1278,8 +1352,8 @@ app.get('/api/admin/stats', authenticateToken, adminOnly, async (req, res) => {
       pool.query('SELECT COUNT(*) AS count FROM reports'),
       pool.query("SELECT COUNT(*) AS count FROM reports WHERE status = 'pending'"),
       pool.query('SELECT COUNT(*) AS count FROM notifications'),
-      pool.query('SELECT COUNT(*) AS count FROM tutors'),
-      pool.query("SELECT COUNT(*) AS count FROM tutors WHERE status = 'active'"),
+      pool.query("SELECT COUNT(*) AS count FROM tutors WHERE email <> 'support@menya.local'"),
+      pool.query("SELECT COUNT(*) AS count FROM tutors WHERE status = 'active' AND email <> 'support@menya.local'"),
       pool.query('SELECT COUNT(*) AS count FROM learners'),
       pool.query("SELECT COUNT(*) AS count FROM learners WHERE status = 'active'"),
       pool.query('SELECT COUNT(*) AS count FROM sessions'),

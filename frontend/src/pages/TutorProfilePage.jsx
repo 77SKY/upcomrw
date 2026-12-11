@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
@@ -20,35 +20,20 @@ function asList(value) {
 
 export default function TutorProfilePage() {
   const { id } = useParams();
-  const navigate = useNavigate();
   const { user } = useAuth();
   const { t } = useLanguage();
   const [tutor, setTutor] = useState(null);
-  const [msg, setMsg] = useState('');
-  const [date, setDate] = useState('');
 
-  const load = async () => {
-    try {
-      const { data } = await axios.get(`/api/public/tutors/${id}`);
-      setTutor(data);
-    } catch {
-      setTutor(null);
-    }
-  };
-
-  useEffect(() => { load(); }, [id]);
-
-  const authHeaders = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } });
-  const action = async (fn, ok) => {
-    setMsg('');
-    try {
-      await fn();
-      setMsg(ok);
-      load();
-    } catch (error) {
-      setMsg(error.response?.data?.error || t('profile.actionFailed'));
-    }
-  };
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await axios.get(`/api/public/tutors/${id}`);
+        setTutor(data);
+      } catch {
+        setTutor(null);
+      }
+    })();
+  }, [id]);
 
   if (!tutor) {
     return (
@@ -175,49 +160,23 @@ export default function TutorProfilePage() {
             </div>
 
             <aside className="card booking-card">
-              <h2 className="card-title">{t('profile.bookTrial')}</h2>
-              {msg && <div className="alert alert-info" role="status">{msg}</div>}
-              <div className="form-stack">
-                <label className="auth-label">
-                  {t('profile.bookLesson')}
-                  <input type="datetime-local" value={date} onChange={(event) => setDate(event.target.value)} className="field" />
-                </label>
-                <button
-                  disabled={!user || !date}
-                  onClick={() => action(() => axios.post('/api/bookings/trial', { tutor_id: tutor.id, session_date: date, subject: tutor.subject }, authHeaders()), t('profile.trialBooked'))}
-                  className="btn btn-dark btn-block"
-                >
-                  {t('profile.bookTrial')}
-                </button>
-                <button
-                  disabled={!user || !date}
-                  onClick={() => action(() => axios.post('/api/bookings', { tutor_id: tutor.id, session_date: date, subject: tutor.subject, duration: 50 }, authHeaders()), t('profile.lessonBooked'))}
-                  className="btn btn-accent btn-block"
-                >
-                  {t('profile.bookLesson')}
-                </button>
-                <button
-                  disabled={!user}
-                  onClick={() => action(() => axios.post(`/api/favorites/${tutor.id}`, {}, authHeaders()), t('profile.addedFavorites'))}
-                  className="btn btn-ghost btn-block"
-                >
-                  <Icon name="heart" size={16} />
-                  {t('profile.saveTutor')}
-                </button>
-                <button
-                  disabled={!user}
-                  onClick={() => action(async () => {
-                    const conversation = await axios.post('/api/conversations', { tutor_id: tutor.id }, authHeaders());
-                    await axios.post(`/api/conversations/${conversation.data.id}/messages`, { body: t('profile.messageIntro') }, authHeaders());
-                    navigate('/dashboard?tab=messages');
-                  }, t('profile.messageSent'))}
-                  className="btn btn-ghost btn-block"
-                >
-                  <Icon name="message" size={16} />
-                  {t('profile.messageTutor')}
-                </button>
-                {!user && <p className="field-help">{t('profile.loginPrompt')}</p>}
-              </div>
+              <h2 className="card-title">How tutor matching works</h2>
+              <p className="profile-bio">MENYA reviews every learner's matching questionnaire, then an admin assigns the right tutor. Learners do not pick their own tutor, so every match is vetted.</p>
+              <ol className="form-stack" style={{ paddingLeft: '1.1rem', listStyle: 'decimal' }}>
+                <li>Create your learner account and choose Primary or Secondary.</li>
+                <li>Answer short professional questions about difficulties, goals, confidence and schedule.</li>
+                <li>The admin confirms your tutor and meeting time. Contact MENYA for payment details.</li>
+                <li>Lessons happen at your home, one-on-one, and you can message your tutor here.</li>
+              </ol>
+              <Link to={user ? '/dashboard?tab=mytutor' : '/register'} className="btn btn-dark btn-block">
+                {user ? 'Go to My Tutor' : 'Create learner account'}
+              </Link>
+              {!user && (
+                <p className="field-help">
+                  Already have an account? <Link to="/login">{t('register.signIn')}</Link>
+                </p>
+              )}
+              <p className="field-help">Tutors are assigned by MENYA only. Viewing a profile does not book a lesson.</p>
             </aside>
           </div>
         </section>

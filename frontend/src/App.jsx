@@ -1,21 +1,23 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from './context/AuthContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { LanguageProvider } from './context/LanguageContext';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import ForgotPasswordPage from './pages/ForgotPasswordPage';
-import ResetPasswordPage from './pages/ResetPasswordPage';
-import VerifyEmailPage from './pages/VerifyEmailPage';
-import DashboardPage from './pages/DashboardPage';
-import AdminPage from './pages/AdminPage';
-import ServicesPage from './pages/ServicesPage';
-import TutorsPage from './pages/TutorsPage';
-import TutorProfilePage from './pages/TutorProfilePage';
-import LearningHubPage from './pages/LearningHubPage';
 import MenyaAssistant from './components/MenyaAssistant';
+
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
+const VerifyEmailPage = lazy(() => import('./pages/VerifyEmailPage'));
+const DashboardPage = lazy(() => import('./pages/DashboardPage'));
+const AdminPage = lazy(() => import('./pages/AdminPage'));
+const ServicesPage = lazy(() => import('./pages/ServicesPage'));
+const TutorsPage = lazy(() => import('./pages/TutorsPage'));
+const TutorProfilePage = lazy(() => import('./pages/TutorProfilePage'));
+const LearningHubPage = lazy(() => import('./pages/LearningHubPage'));
 
 function App() {
   return (
@@ -23,6 +25,7 @@ function App() {
       <ThemeProvider>
         <LanguageProvider>
         <BrowserRouter>
+          <Suspense fallback={<div className="min-h-screen flex items-center justify-center text-sm text-gray-500">Loading...</div>}>
           <Routes>
             <Route path="/" element={<HomePage />} />
             <Route path="/services" element={<ServicesPage />} />
@@ -49,6 +52,7 @@ function App() {
               </ProtectedRoute>
             } />
           </Routes>
+          </Suspense>
           <MenyaAssistant />
         </BrowserRouter>
         </LanguageProvider>

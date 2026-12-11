@@ -44,7 +44,7 @@ async function main() {
   }
   check('health endpoint responds', health.status === 200 && health.data?.status === 'ok', JSON.stringify(health.data));
 
-  const regA = await req('POST', '/api/auth/register', { body: { name: 'Smoke Learner A', email: emails.a, password, role: 'user' } });
+  const regA = await req('POST', '/api/auth/register', { body: { name: 'Smoke Learner A', email: emails.a, password, role: 'user', level: 'Primary' } });
   check('register learner A', regA.status === 200 && !!regA.data?.token, JSON.stringify(regA.data));
   const regB = await req('POST', '/api/auth/register', { body: { name: 'Smoke Learner B', email: emails.b, password, role: 'user' } });
   check('register learner B', regB.status === 200 && !!regB.data?.token, JSON.stringify(regB.data));
@@ -74,9 +74,63 @@ async function main() {
   const badLogin = await req('POST', '/api/auth/login', { body: { email: emails.a, password: 'wrong-password' } });
   check('wrong password rejected', badLogin.status === 400, String(badLogin.status));
 
+  const intake = await req('POST', '/api/intake', {
+    token: tokenA,
+    body: {
+      level: 'Primary',
+      main_difficulty: 'Focus and concentration',
+      goal: 'Build reading confidence and finish homework independently',
+      current_performance: 'Below expected level',
+      confidence: 'Low',
+      learning_style: 'Practice and repetition',
+      preferred_days: 'Weekday afternoons',
+      preferred_time: 'Afternoon',
+      location: 'Kacyiru, Gasabo',
+      languages: 'English + Kinyarwanda',
+      tutor_preference: 'Patient and encouraging',
+      notes: 'Needs a calm tutor.',
+    },
+  });
+  check('learner submits professional intake', intake.status === 200 && !!intake.data?.id, JSON.stringify(intake.data));
+  const myIntake = await req('GET', '/api/intake/mine', { token: tokenA });
+  check('learner reads own intake', Array.isArray(myIntake.data) && myIntake.data.some(i => String(i.id) === String(intake.data?.id)), JSON.stringify(myIntake.data));
+
+  const unassignedContacts = await req('GET', '/api/chat/contacts', { token: tokenA });
+  const unassignedTutor = (unassignedContacts.data || []).find(c => c.role === 'tutor' && c.email === emails.t);
+  check('learner cannot see unassigned tutor in contacts', !unassignedTutor, JSON.stringify(unassignedContacts.data));
+
+  const preAdminLogin = await req('POST', '/api/auth/login', { body: { email: ADMIN_EMAIL, password: ADMIN_PASSWORD } });
+  if (preAdminLogin.status === 200 && preAdminLogin.data?.token) {
+    const adminIntakes = await req('GET', '/api/admin/intake-requests', { token: preAdminLogin.data.token });
+    const learnerIntake = (adminIntakes.data || []).find(r => String(r.learner_user_id) === String(idA));
+    check('admin sees learner intake answers', !!learnerIntake && learnerIntake.main_difficulty === 'Focus and concentration' && learnerIntake.location === 'Kacyiru, Gasabo', JSON.stringify(learnerIntake));
+    const adminTutors = await req('GET', '/api/tutors', { token: preAdminLogin.data.token });
+    const smokeTutor = (adminTutors.data || []).find(t => t.email === emails.t);
+    check('admin can find registered tutor', !!smokeTutor, JSON.stringify(adminTutors.data));
+    if (smokeTutor) {
+      const assignment = await req('POST', '/api/admin/tutor-assignments', {
+        token: preAdminLogin.data.token,
+        body: {
+          learner_user_id: idA,
+          tutor_id: smokeTutor.id,
+          subject: 'Mathematics',
+          level: 'Primary',
+          meeting_at: new Date(Date.now() + 86400000).toISOString(),
+          duration: 60,
+          price: 10000,
+          currency: 'RWF',
+          negotiable: true,
+        },
+      });
+      check('admin assigns tutor to learner', assignment.status === 200 && !!assignment.data?.id, JSON.stringify(assignment.data));
+    }
+  } else {
+    console.log('  SKIP  admin tutor assignment (admin login failed with ' + preAdminLogin.status + ')');
+  }
+
   const contacts = await req('GET', '/api/chat/contacts', { token: tokenA });
   const tutorContact = (contacts.data || []).find(c => c.role === 'tutor' && c.email === emails.t);
-  check('learner sees registered tutor in contacts', !!tutorContact, JSON.stringify(contacts.data));
+  check('learner sees assigned tutor in contacts', !!tutorContact, JSON.stringify(contacts.data));
 
   let convId = null;
   if (tutorContact) {

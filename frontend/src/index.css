@@ -239,6 +239,11 @@ html:not(.dark) .site-header .lang-switcher {
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 22px; letter-spacing: -0.03em; flex-shrink: 0; }
 .brand-mark { width: 34px; height: 34px; background: var(--accent); border-radius: 9px; display: grid; place-items: center; color: var(--ink); overflow: hidden; }
 .brand-mark img { width: 100%; height: 100%; object-fit: cover; }
+.brand-text { display: inline-flex; align-items: baseline; gap: 0.28em; }
+.brand-mena { color: #0b2a6b; }
+.brand-plus { color: #22c55e; }
+.dark .brand-mena { color: #3b82f6; }
+.site-footer .brand-mena { color: #5b9dff; }
 .nav-links { display: flex; align-items: center; gap: 8px; color: var(--ink-soft); font-weight: 500; font-size: 14px; }
 .nav-links a { padding: 8px 12px; border-radius: var(--radius-sm); transition: background 0.18s, color 0.18s; }
 .nav-links a:hover { background: var(--surface-2); color: var(--ink); }

@@ -310,7 +310,6 @@ export default function HomePage() {
                 <h2 className="section-title">{t('home.featured.title')}</h2>
                 <p className="section-lead">{t('home.featured.lead')}</p>
               </div>
-              <Link className="btn btn-outline" to="/tutors">{t('home.featured.cta')} <Arrow /></Link>
             </div>
             {featuredLoading ? (
               <div className="hp-featured-grid" aria-busy="true">
@@ -470,7 +469,6 @@ export default function HomePage() {
                 <h2 className="section-title">{t('home.tutors.title')}</h2>
                 <p className="section-lead">{t('home.tutors.lead')}</p>
               </div>
-              <Link className="btn btn-outline" to="/tutors">{t('home.tutors.cta')} <Arrow /></Link>
             </div>
             <div className="hp-tutor-types">
               {tutorTypes.map((type, index) => (
